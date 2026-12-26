@@ -53,14 +53,15 @@ inline bool validFrame(std::span<const std::uint32_t> frame, bool large = false)
             return false;
         const auto count = frame[pos], flags = frame[pos + 1];
         const auto width = frame[pos + 2], height = frame[pos + 3];
-        if (!count || count > (large ? 6144U : 96U) || count % 3 || flags > (direct ? 255U : 127U) ||
+        if (!count || count > (large ? 6144U : 96U) || count % 3 || flags > (direct ? 511U : 127U) ||
             !height || (width == 0 ? (!direct || height > i) :
                 (width > (large ? 2048U : 16U) || height > (large ? 2048U : 16U))))
             return false;
         pos += 4;
-        if (count * 10 + width * height > end - pos)
+        const unsigned floats = count * 10 + ((flags & 256U) ? 32U : 0U);
+        if (floats + width * height > end - pos)
             return false;
-        for (unsigned j = 0; j < count * 10; ++j) {
+        for (unsigned j = 0; j < floats; ++j) {
             auto f = std::bit_cast<float>(frame[pos++]);
             if (!std::isfinite(f) || std::abs(f) > 1.0e6F)
                 return false;

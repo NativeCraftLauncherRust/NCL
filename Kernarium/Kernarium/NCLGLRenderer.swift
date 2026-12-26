@@ -45,10 +45,14 @@ final class NCLGLRenderer {
     #include <metal_stdlib>
     using namespace metal;
     struct Out { float4 pos [[position]]; float2 uv; float4 color; };
-    vertex Out glVertex(uint id [[vertex_id]], device const float *v [[buffer(0)]]) {
+    struct Transform { float4x4 model; float4x4 projection; };
+    vertex Out glVertex(uint id [[vertex_id]], device const float *v [[buffer(0)]],
+                        constant Transform &m [[buffer(1)]]) {
         uint i = id * 10;
         Out o;
-        o.pos = float4(v[i], v[i+1], (v[i+2] + v[i+3]) * 0.5, v[i+3]);
+        float4 p = float4(v[i], v[i+1], v[i+2], v[i+3]);
+        o.pos = m.projection * (m.model * p);
+        o.pos.z = (o.pos.z + o.pos.w) * 0.5;
         o.uv = float2(v[i+4],v[i+5]);
         o.color = float4(v[i+6],v[i+7],v[i+8],v[i+9]);
         return o;
@@ -141,20 +145,29 @@ final class NCLGLRenderer {
             pass.depthAttachment.storeAction = .dontCare
             guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { throw invalid }
             defer { encoder.endEncoding() }
+            let unit: [Float] = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]
+            let identity = unit + unit
             var pos = 4
             for _ in 0..<draws {
                 guard pos + 4 <= end else { throw invalid }
                 let count = word(pos), flags = word(pos+1), w = word(pos+2), h = word(pos+3)
                 pos += 4
-                guard (1...6144).contains(count), count % 3 == 0, flags <= (direct ? 255 : 127),
+                let matrices = flags & 256 != 0 ? 32 : 0
+                guard (1...6144).contains(count), count % 3 == 0, flags <= (direct ? 511 : 127),
                       (w == 0 ? (direct && h > 0 && h <= images.count) :
                        ((1...2048).contains(w) && (1...2048).contains(h))),
-                      pos + count * 10 + w * h <= end else { throw invalid }
-                let vertices = pos
-                for _ in 0..<(count * 10) {
+                      pos + matrices + count * 10 + w * h <= end else { throw invalid }
+                let header = pos - 2
+                let vertices = pos + matrices
+                for _ in 0..<(matrices + count * 10) {
                     let f = raw.loadUnaligned(fromByteOffset: pos * 4, as: Float.self)
                     guard f.isFinite, abs(f) <= 1e6 else { throw invalid }
                     pos += 1
+                }
+                if matrices != 0 {
+                    encoder.setVertexBytes(start + (vertices - 32) * 4, length: 128, index: 1)
+                } else {
+                    identity.withUnsafeBytes { encoder.setVertexBytes($0.baseAddress!, length: 128, index: 1) }
                 }
                 let mesh = Data(bytes: start + vertices * 4, count: count * 40)
                 let buffer: MTLBuffer
@@ -171,7 +184,7 @@ final class NCLGLRenderer {
                 if w == 0 {
                     image = images[h-1]
                 } else {
-                    var key = Data(bytes: start + (vertices - 2) * 4, count: 8)
+                    var key = Data(bytes: start + header * 4, count: 8)
                     key.append(contentsOf: raw[(pos * 4)..<((pos + w * h) * 4)])
                     image = try texture(key, width: w, height: h, cache: direct || data.count <= 4032)
                 }

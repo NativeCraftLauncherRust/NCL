@@ -27,7 +27,10 @@ public final class Present {
         Monitor.frame();
         if (Boolean.getBoolean("ncl.monitorOnly") || disabled || framebuffer <= 0 || w <= 0 || h <= 0 ||
             w > 8192 || h > 8192) return;
-        if (Direct.finish(framebuffer)) return;
+        if (Boolean.getBoolean("ncl.direct")) {
+            Direct.finish(framebuffer);
+            return;
+        }
         if (w > 2048 || h > 2048) return;
         long now = System.nanoTime();
         if (next != 0 && now - next < 0) return;

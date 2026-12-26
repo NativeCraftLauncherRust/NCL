@@ -18,7 +18,7 @@ public final class FrameAgent implements ClassFileTransformer {
 
     @Override public byte[] transform(ClassLoader loader, String name, Class<?> type,
                                       ProtectionDomain domain, byte[] bytes) {
-        if ((Boolean.getBoolean("ncl.direct") && ("dfp".equals(name) || "dfi".equals(name) || "dzz".equals(name)))
+        if ((Boolean.getBoolean("ncl.direct") && ("dem".equals(name) || "dfp".equals(name) || "dfi".equals(name) || "dzz".equals(name)))
             || (Boolean.getBoolean("ncl.stats") && ("djz".equals(name) || "dzz".equals(name)))) {
             ClassReader input = new ClassReader(bytes);
             ClassWriter output = new ClassWriter(input, ClassWriter.COMPUTE_MAXS);
@@ -35,7 +35,9 @@ public final class FrameAgent implements ClassFileTransformer {
                             if (name.equals("dzz") && method.equals("a") && desc.equals("(FJLdfm;)V")) {
                                 if (Boolean.getBoolean("ncl.stats"))
                                     mv.visitMethodInsn(Opcodes.INVOKESTATIC,"ncl/Monitor","world","()V",false);
-                                if (!Boolean.getBoolean("ncl.direct")) return;
+                            }
+                            if (name.equals("dzz") && method.equals("a") && desc.equals("(FJZ)V")
+                                && Boolean.getBoolean("ncl.direct")) {
                                 for (String field : new String[]{"f","c","d"}) {
                                     mv.visitMethodInsn(Opcodes.INVOKESTATIC,"djz","C","()Ldjz;",false);
                                     mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL,"djz","f","()Ldeg;",false);
@@ -45,6 +47,19 @@ public final class FrameAgent implements ClassFileTransformer {
                             }
                         }
                         @Override public void visitMethodInsn(int op,String owner,String fn,String sig,boolean itf) {
+                            if (name.equals("dem") && op==Opcodes.INVOKESTATIC && owner.startsWith("org/lwjgl/opengl/GL")) {
+                                switch (fn+sig) {
+                                    case "glBufferData(ILjava/nio/ByteBuffer;I)V":
+                                    case "glDeleteBuffers(I)V":
+                                    case "glTexImage2D(IIIIIIIILjava/nio/IntBuffer;)V":
+                                    case "glTexSubImage2D(IIIIIIIIJ)V":
+                                    case "glCopyTexSubImage2D(IIIIIIII)V":
+                                    case "glDeleteTextures(I)V":
+                                    case "glDeleteTextures([I)V":
+                                        mv.visitMethodInsn(op,"ncl/Uploads",fn,sig,false);
+                                        return;
+                                }
+                            }
                             if (op==Opcodes.INVOKESTATIC && sig.equals("(III)V")) {
                                 if (name.equals("dfp") && owner.equals("com/mojang/blaze3d/systems/RenderSystem")
                                     && fn.equals("drawArrays")) {

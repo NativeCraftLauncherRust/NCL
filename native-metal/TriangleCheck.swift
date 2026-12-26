@@ -38,6 +38,20 @@ struct TriangleCheck {
         try engine.checkPixels(scene: words.withUnsafeBytes { Data($0) }, direct: true)
         precondition(engine.cacheHits.0 > hits.0 && engine.cacheHits.1 >= hits.1 + 3)
         print("PASS: direct texture reuse, depth and alpha cutout, cross-frame Metal buffer and texture hits")
+        // Model translates +2; projection scales X by 2 then translates -4.
+        // A missing or reversed matrix leaves at least one sample outside.
+        var transformed: [UInt32] = [0,0xff000000,1,(480 << 16) | 854,6,259,1,1]
+        let matrices: [Float] = [1,0,0,0, 0,1,0,0, 0,0,1,0, 2,0,0,1,
+                                 2,0,0,0, 0,1,0,0, 0,0,1,0, -4,0,0,1]
+        transformed += matrices.map { $0.bitPattern }
+        for (x,y) in corners {
+            let vertex: [Float] = [x/2,y,0,1,0,0,1,0,0,1]
+            transformed += vertex.map { $0.bitPattern }
+        }
+        transformed.append(0xffffffff)
+        transformed[0] = UInt32(transformed.count)
+        try engine.checkPixels(scene: transformed.withUnsafeBytes { Data($0) }, direct: true)
+        print("PASS: GPU model and projection order, menu quad")
         let scene: Data
         if CommandLine.arguments.count >= 2 {
             scene = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))

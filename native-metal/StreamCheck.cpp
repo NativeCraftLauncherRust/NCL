@@ -71,5 +71,16 @@ int main(int argc, char** argv) {
     assert(!validFrame(packet,true));
     packet[72]=0;
     assert(!validFrame(packet,true));
+    packet.resize(101);
+    packet[0]=101;
+    packet[2]=1;
+    packet[5]=256;
+    assert(validFrame(packet,true));
+    packet[8]=0x7fc00000;
+    assert(!validFrame(packet,true));
+    packet[8]=0;
+    packet[0]=100;
+    assert(!validFrame(packet,true));
+    std::puts("PASS: GPU matrix bounds and non-finite rejection");
     std::puts("PASS: direct texture references and invalid indices");
 }

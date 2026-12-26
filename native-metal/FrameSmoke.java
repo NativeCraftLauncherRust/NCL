@@ -42,9 +42,17 @@ public final class FrameSmoke {
         GL11.glEnable(GL11.GL_TEXTURE_2D);
         int atlas=GL11.glGenTextures();
         GL11.glBindTexture(GL11.GL_TEXTURE_2D,atlas);
-        ByteBuffer pixels=ByteBuffer.allocateDirect(4);
-        pixels.putInt(0,-1);
-        GL11.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA8,1,1,0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,pixels);
+        Uploads.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA8,1,1,0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,null);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH,2);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS,1);
+        ByteBuffer row=ByteBuffer.allocateDirect(8);
+        row.putInt(4,-1);
+        Uploads.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,1,1,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,
+            org.lwjgl.system.MemoryUtil.memAddress(row));
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH,0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS,0);
+        row.putInt(4,0);
+        GL11.glTranslatef(0.25f,0,0);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_NEAREST);
         ByteBuffer vertices=ByteBuffer.allocateDirect(128).order(java.nio.ByteOrder.nativeOrder());
         for (int i=0;i<4;i++) {
@@ -67,20 +75,30 @@ public final class FrameSmoke {
         Direct.draw(GL11.GL_QUADS,0,4,vertices);
         int vbo=GL15.glGenBuffers();
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER,vbo);
-        GL15.glBufferData(GL15.GL_ARRAY_BUFFER,vertices,GL15.GL_STATIC_DRAW);
+        Uploads.glBufferData(GL15.GL_ARRAY_BUFFER,vertices,GL15.GL_STATIC_DRAW);
         GL11.glVertexPointer(3,GL11.GL_FLOAT,32,0L);
         GL11.glColorPointer(4,GL11.GL_UNSIGNED_BYTE,32,12L);
         GL11.glTexCoordPointer(2,GL11.GL_FLOAT,32,16L);
+        vertices.putFloat(0,99);
         Direct.vbo(GL11.GL_QUADS,0,4);
         Present.read(fbo,w,h,out);
         if (out.get(0)!=0 || packet.getInt(8)!=2 || packet.getInt(16)!=6 ||
-            packet.getFloat(32)!=-1 || packet.getInt(272)!=-1 ||
-            packet.getInt(284)!=0 || packet.getInt(288)!=1 || GL11.glGetError()!=0)
+            (packet.getInt(20)&256)==0 || packet.getFloat(80)!=0.25f ||
+            packet.getFloat(160)!=-1 || packet.getInt(400)!=-1 ||
+            packet.getInt(412)!=0 || packet.getInt(416)!=1 || packet.getFloat(548)!=-1 ||
+            GL11.glGetError()!=0)
             throw new AssertionError("direct packet or unexpected Mesa draw");
+        GL11.glLoadIdentity();
         GL11.glDrawArrays(GL11.GL_QUADS,0,4);
         Present.read(fbo,w,h,out);
         if (out.get(0)!=-1) throw new AssertionError("Mesa control did not draw");
         System.out.println("PASS: client + VBO quads bypass Mesa, shared texture and GL control");
+        Uploads.glDeleteTextures(atlas);
+        Uploads.glDeleteBuffers(vbo);
+        if (Uploads.image(atlas)!=null) throw new AssertionError("stale texture");
+        try { Uploads.vertices(vbo,0,128); throw new AssertionError("stale VBO"); }
+        catch (IllegalStateException expected) { }
+        System.out.println("PASS: upload snapshots, unpack skip, raw vertices and matrices, resource deletion");
         GLFW.glfwDestroyWindow(window);
         GLFW.glfwTerminate();
         System.out.println("PASS: 854x480 LWJGL framebuffer read, pack state and fallback");

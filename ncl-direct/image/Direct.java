@@ -15,7 +15,9 @@ public final class Direct {
     private static native ByteBuffer commands(int slot);
     private static final boolean enabled = Boolean.getBoolean("ncl.direct");
     private static boolean disabled, logged;
-    private static ByteBuffer frame, scratch;
+    private static ByteBuffer frame;
+    static void invalidate(int id) { textures.remove(id); }
+    private static int retry;
     private static int target, chunks, clients, omitted;
     private static final HashMap<Integer,Integer> textures = new HashMap<>();
     private static final int[] indices = {0,1,2,0,2,3};
@@ -23,6 +25,7 @@ public final class Direct {
 
     public static void begin(int id, int width, int height) {
         if (!enabled || disabled || id <= 0 || width < 1 || height < 1 || width > 8192 || height > 8192) return;
+        if (retry>0) { retry--; return; }
         try {
             Present.load();
             ByteBuffer memory = commands(Present.acquire());
@@ -48,7 +51,7 @@ public final class Direct {
     static boolean finish(int id) {
         if (frame == null || target != id) return false;
         try {
-            if (frame.getInt(8) == 0) throw new IllegalStateException("empty frame");
+            if (frame.getInt(8) == 0) { frame=null; return false; }
             if (frame.position()==448) throw new IllegalStateException("reserved mesh size");
             frame.putInt(0,frame.position()/4);
             Present.publish();
@@ -79,7 +82,9 @@ public final class Direct {
                     if (source == null) chunks++; else clients++;
                     return; // The intercepted draw must never run on Mesa.
                 } catch (RuntimeException | LinkageError ex) {
-                    fail(ex);
+                    frame=null;
+                    retry=30;
+                    System.err.println("NCL: GL fallback for 30 frames: " + ex);
                 } finally {
                     glClientActiveTexture(client);
                     glActiveTexture(active);
@@ -104,13 +109,8 @@ public final class Direct {
         long base = glGetPointer(GL_VERTEX_ARRAY_POINTER);
         ByteBuffer data;
         if (source == null) {
-            require(buffer != 0 && glGetInteger(GL_ARRAY_BUFFER_BINDING)==buffer && base>=0 &&
-                    base <= glGetBufferParameteri(GL_ARRAY_BUFFER,GL_BUFFER_SIZE)-bytes);
-            if (scratch == null || scratch.capacity()<bytes) scratch=ByteBuffer.allocateDirect(bytes);
-            scratch.clear();
-            scratch.limit(bytes);
-            glGetBufferSubData(GL_ARRAY_BUFFER,base,scratch);
-            data = scratch;
+            require(buffer!=0);
+            data=Uploads.vertices(buffer,base,bytes);
         } else {
             require(buffer==0 && source.isDirect() && base==memAddress(source) && bytes<=source.remaining());
             data = source.slice();
@@ -141,22 +141,20 @@ public final class Direct {
             int groups = Math.min(6144/n,(count-i)/step);
             int draws = frame.getInt(8);
             Integer ref = textures.get(tex);
-            int w = ref!=null ? 0 : tex==0 ? 1 : glGetTexLevelParameteri(GL_TEXTURE_2D,0,GL_TEXTURE_WIDTH);
-            int h = ref!=null ? ref : tex==0 ? 1 : glGetTexLevelParameteri(GL_TEXTURE_2D,0,GL_TEXTURE_HEIGHT);
+            Uploads.Image image=tex==0 ? null : Uploads.image(tex);
+            if (tex!=0 && image==null) throw new IllegalStateException("texture not mirrored " + tex);
+            int w = ref!=null ? 0 : image==null ? 1 : image.width;
+            int h = ref!=null ? ref : image==null ? 1 : image.height;
             require(draws<1024 && (ref!=null || (w>0 && w<=2048 && h>0 && h<=2048)) &&
-                    frame.remaining()>=16+groups*n*40+w*h*4);
-            frame.putInt(groups*n).putInt(flags).putInt(w).putInt(h);
+                    frame.remaining()>=144+groups*n*40+w*h*4);
+            frame.putInt(groups*n).putInt(flags|256).putInt(w).putInt(h);
+            for(float f:model) frame.putFloat(f);
+            for(float f:projection) frame.putFloat(f);
             for (int g=0;g<groups;g++,i+=step)
                 for (int j=0;j<n;j++) vertex(data,(i+indices[j])*stride,uv,rgba);
             if (ref==null) {
-                if (tex==0) frame.putInt(-1);
-                else {
-                    require(glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING)==0 && glGetInteger(GL_PACK_ROW_LENGTH)==0 &&
-                        glGetInteger(GL_PACK_SKIP_ROWS)==0 && glGetInteger(GL_PACK_SKIP_PIXELS)==0 &&
-                        glGetInteger(GL_PACK_ALIGNMENT)<=4);
-                    glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_UNSIGNED_BYTE,frame);
-                    frame.position(frame.position()+w*h*4);
-                }
+                if (image==null) frame.putInt(-1);
+                else frame.put(image.pixels);
                 textures.put(tex,draws+1);
             }
             frame.putInt(8,draws+1);
@@ -165,13 +163,8 @@ public final class Direct {
 
     private static void vertex(ByteBuffer data,int p,int uv,int rgba) {
         float x=data.getFloat(p), y=data.getFloat(p+4), z=data.getFloat(p+8);
-        float a=row(model,0,x,y,z,1), b=row(model,1,x,y,z,1);
-        float c=row(model,2,x,y,z,1), d=row(model,3,x,y,z,1);
-        for(int i=0;i<4;i++) frame.putFloat(row(projection,i,a,b,c,d));
+        frame.putFloat(x).putFloat(y).putFloat(z).putFloat(1);
         frame.putFloat(uv<0?0:data.getFloat(p+uv)).putFloat(uv<0?0:data.getFloat(p+uv+4));
         for(int i=0;i<4;i++) frame.putFloat(rgba<0?color[i]:(data.get(p+rgba+i)&255)/255f);
-    }
-    private static float row(float[] m,int i,float x,float y,float z,float w) {
-        return m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12]*w;
     }
 }
