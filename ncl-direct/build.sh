@@ -11,15 +11,15 @@ if [[ "$src" != --smoke ]]; then
 fi
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-args=()
-mode=()
+docker build --platform linux/arm64 -t ncl-pack:1165 "$here"
+# macOS Bash 3.2 treats empty arrays as unbound with set -u.
+run=(docker run --rm --network none --platform linux/arm64
+     --mount "type=bind,src=$out,dst=/out")
 if [[ "$src" == --smoke ]]; then
-    mode=(--smoke)
+    "${run[@]}" ncl-pack:1165 --smoke
 else
     for p in versions/1.16.5 libraries assets; do
-        args+=(--mount "type=bind,src=$src/$p,dst=/source/$p,readonly")
+        run+=(--mount "type=bind,src=$src/$p,dst=/source/$p,readonly")
     done
+    "${run[@]}" ncl-pack:1165
 fi
-docker build --platform linux/arm64 -t ncl-pack:1165 "$here"
-docker run --rm --network none --platform linux/arm64 "${args[@]}" \
-    --mount "type=bind,src=$out,dst=/out" ncl-pack:1165 "${mode[@]}"
