@@ -163,7 +163,8 @@ final class NCLMetalEngine {
         command.commit()
         command.waitUntilCompleted()
         guard command.status == .completed else {
-            throw Failure.unavailable(command.error?.localizedDescription ?? "GPU test failed")
+            let phase = scene == nil ? "RGB" : "mesh depth=\(depthEnabled)"
+            throw Failure.unavailable("\(phase): \(command.error?.localizedDescription ?? "GPU test failed")")
         }
         func sample(_ x: Int, _ y: Int) -> SIMD4<UInt8> {
             staging.contents().load(fromByteOffset: y * stride + x * 4, as: SIMD4<UInt8>.self)

@@ -4,7 +4,12 @@ import Metal
 
 @main
 struct TriangleCheck {
-    static func main() throws {
+    static func main() {
+        do { try check() }
+        catch { print("FAIL: \(error.localizedDescription)"); exit(1) }
+    }
+
+    static func check() throws {
         guard let device = MTLCreateSystemDefaultDevice() else {
             print("SKIP: no Metal GPU. Run the pixel check on an Apple device.")
             exit(77)
@@ -12,6 +17,7 @@ struct TriangleCheck {
         print("GPU: \(device.name)")
         let engine = try NCLMetalEngine(device: device)
         try engine.checkPixels()
+        print("PASS: RGB triangle")
         let scene: Data
         if CommandLine.arguments.count == 2 {
             scene = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
@@ -20,7 +26,9 @@ struct TriangleCheck {
             scene = NCLScene.sample
         }
         try engine.checkPixels(scene: scene)
+        print("PASS: first indexed draw with depth")
         try engine.checkPixels(scene: scene, depthEnabled: false)
+        print("PASS: indexed draw without depth")
         try engine.checkPixels(scene: scene)
         print("PASS: indexed texture and depth ON/OFF/ON")
         var invalid = scene
