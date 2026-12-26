@@ -2486,10 +2486,9 @@ private:
         }
 #else
         if (!request_.image) {
-            /* A sealed ext4 derivative is attached read-only; the per-run
-             * /init mounts either kind of image beneath the overlay. */
-            if (request_.derivativeRootfs)
-                arguments.emplace_back("ubd0cr=" + request_.rootfsPath);
+            /* Both EROFS and sealed ext4 are immutable lower layers.
+             * Explicit r prevents a writable open of a signed iOS bundle resource. */
+            arguments.emplace_back("ubd0cr=" + request_.rootfsPath);
             arguments.emplace_back("systemd.unit=" + request_.systemdUnit);
             arguments.emplace_back("plymouth.enable=0");
         }
