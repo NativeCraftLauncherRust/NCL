@@ -17,6 +17,24 @@ public final class Uploads {
     static final class Image {
         final int width, height;
         final byte[] pixels;
+        private Image preview;
+        void forgetPreview() {
+            if (preview!=null) bytes-=preview.pixels.length;
+            preview=null;
+        }
+        Image panorama() {
+            if (width<=512 && height<=512) return this;
+            if (preview!=null) return preview;
+            int w=Math.min(width,512), h=Math.min(height,512);
+            if (w*h*4>LIMIT-bytes) throw new IllegalStateException("panorama budget");
+            preview=new Image(w,h);
+            bytes+=preview.pixels.length;
+            for(int y=0;y<h;y++) for(int x=0;x<w;x++) {
+                int src=((y*height/h)*width+x*width/w)*4;
+                System.arraycopy(pixels,src,preview.pixels,(y*w+x)*4,4);
+            }
+            return preview;
+        }
         Image(int w,int h) {
             width=w;
             height=h;
@@ -37,7 +55,7 @@ public final class Uploads {
     }
     private static void removeImage(int id) {
         Image old=images.remove(id);
-        if (old!=null) bytes-=old.pixels.length;
+        if (old!=null) { old.forgetPreview(); bytes-=old.pixels.length; }
         Direct.invalidate(id);
     }
     public static void glDeleteBuffers(int id) {
@@ -90,6 +108,7 @@ public final class Uploads {
     private static void update(int id,int x,int y,int w,int h,int format,int type,long address,long available) {
         Image image=images.get(id);
         if (image==null) return;
+        image.forgetPreview();
         Direct.invalidate(id);
         int channels=format==GL_RGBA || format==0x80e1 ? 4 : format==GL_RGB ? 3 :
             format==GL_LUMINANCE_ALPHA ? 2 : format==GL_LUMINANCE || format==GL_ALPHA || format==GL_RED ? 1 : 0;

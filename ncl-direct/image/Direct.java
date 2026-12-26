@@ -16,8 +16,12 @@ public final class Direct {
     private static final boolean enabled = Boolean.getBoolean("ncl.direct");
     private static boolean disabled, logged;
     private static ByteBuffer frame;
-    static void invalidate(int id) { textures.remove(id); }
+    static void invalidate(int id) { textures.remove(id); textures.remove(~id); }
     private static int retry;
+    private static boolean panorama;
+    public static void panorama(boolean value) {
+        panorama=value;
+    }
     private static int target, chunks, clients, omitted;
     private static final HashMap<Integer,Integer> textures = new HashMap<>();
     private static final int[] indices = {0,1,2,0,2,3};
@@ -36,6 +40,7 @@ public final class Direct {
 
     static void start(ByteBuffer memory, int id, int width, int height) {
         textures.clear();
+        panorama=false;
         target = id;
         chunks = clients = omitted = 0;
         frame = memory.order(ByteOrder.nativeOrder());
@@ -140,9 +145,11 @@ public final class Direct {
         for (int i=0;i<count;) {
             int groups = Math.min(6144/n,(count-i)/step);
             int draws = frame.getInt(8);
-            Integer ref = textures.get(tex);
+            int key = panorama && tex!=0 ? ~tex : tex;
+            Integer ref = textures.get(key);
             Uploads.Image image=tex==0 ? null : Uploads.image(tex);
             if (tex!=0 && image==null) throw new IllegalStateException("texture not mirrored " + tex);
+            if (panorama && image!=null) image=image.panorama();
             int w = ref!=null ? 0 : image==null ? 1 : image.width;
             int h = ref!=null ? ref : image==null ? 1 : image.height;
             require(draws<1024 && (ref!=null || (w>0 && w<=2048 && h>0 && h<=2048)) &&
@@ -155,7 +162,7 @@ public final class Direct {
             if (ref==null) {
                 if (image==null) frame.putInt(-1);
                 else frame.put(image.pixels);
-                textures.put(tex,draws+1);
+                textures.put(key,draws+1);
             }
             frame.putInt(8,draws+1);
         }

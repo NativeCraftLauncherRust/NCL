@@ -93,6 +93,18 @@ public final class FrameSmoke {
         Present.read(fbo,w,h,out);
         if (out.get(0)!=-1) throw new AssertionError("Mesa control did not draw");
         System.out.println("PASS: client + VBO quads bypass Mesa, shared texture and GL control");
+        Uploads.glTexImage2D(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA8,1024,1024,0,
+                             GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,null);
+        Uploads.Image original=Uploads.image(atlas);
+        Uploads.Image preview=original.panorama();
+        if (preview.width!=512 || preview.height!=512 || original.width!=1024 || original.panorama()!=preview)
+            throw new AssertionError("panorama cache");
+        row.putInt(0,-1);
+        Uploads.glTexSubImage2D(GL11.GL_TEXTURE_2D,0,0,0,1,1,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,
+                               org.lwjgl.system.MemoryUtil.memAddress(row));
+        if (original.panorama()==preview || original.panorama().pixels[0]!=-1)
+            throw new AssertionError("stale panorama");
+        System.out.println("PASS: menu panorama budget, reuse and upload invalidation");
         Uploads.glDeleteTextures(atlas);
         Uploads.glDeleteBuffers(vbo);
         if (Uploads.image(atlas)!=null) throw new AssertionError("stale texture");

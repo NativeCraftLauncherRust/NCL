@@ -18,7 +18,7 @@ public final class FrameAgent implements ClassFileTransformer {
 
     @Override public byte[] transform(ClassLoader loader, String name, Class<?> type,
                                       ProtectionDomain domain, byte[] bytes) {
-        if ((Boolean.getBoolean("ncl.direct") && ("dem".equals(name) || "dfp".equals(name) || "dfi".equals(name) || "dzz".equals(name)))
+        if ((Boolean.getBoolean("ncl.direct") && ("dzu".equals(name) || "dem".equals(name) || "dfp".equals(name) || "dfi".equals(name) || "dzz".equals(name)))
             || (Boolean.getBoolean("ncl.stats") && ("djz".equals(name) || "dzz".equals(name)))) {
             ClassReader input = new ClassReader(bytes);
             ClassWriter output = new ClassWriter(input, ClassWriter.COMPUTE_MAXS);
@@ -27,8 +27,19 @@ public final class FrameAgent implements ClassFileTransformer {
                                                            String signature, String[] exceptions) {
                     MethodVisitor mv = super.visitMethod(access, method, desc, signature, exceptions);
                     return new MethodVisitor(Opcodes.ASM9, mv) {
+                        private void panorama(boolean active) {
+                            if (name.equals("dzu") && method.equals("a") && desc.equals("(Ldjz;FFF)V")) {
+                                mv.visitInsn(active ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
+                                mv.visitMethodInsn(Opcodes.INVOKESTATIC,"ncl/Direct","panorama","(Z)V",false);
+                            }
+                        }
+                        @Override public void visitInsn(int opcode) {
+                            if (opcode==Opcodes.RETURN || opcode==Opcodes.ATHROW) panorama(false);
+                            super.visitInsn(opcode);
+                        }
                         @Override public void visitCode() {
                             super.visitCode();
+                            panorama(true);
                             if (name.equals("djz") && method.equals("a") &&
                                 desc.equals("(Ljava/lang/String;Lgn$b;Ljava/util/function/Function;Lcom/mojang/datafixers/util/Function4;ZLdjz$a;)V"))
                                 mv.visitMethodInsn(Opcodes.INVOKESTATIC,"ncl/Monitor","loading","()V",false);
