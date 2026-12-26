@@ -83,6 +83,7 @@ public final class Uploads {
     }
     public static void glTexImage2D(int target,int level,int internal,int w,int h,int border,
                                     int format,int type,IntBuffer data) {
+        if (target==GL_PROXY_TEXTURE_2D && Boolean.getBoolean("ncl.only")) { NativeState.proxy(w,h); return; }
         org.lwjgl.opengl.GL11.glTexImage2D(target,level,internal,w,h,border,format,type,data);
         if (target!=GL_TEXTURE_2D || level!=0) return;
         int id=glGetInteger(GL_TEXTURE_BINDING_2D);

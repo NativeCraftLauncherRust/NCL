@@ -46,7 +46,7 @@ jobs:
           docker cp "$id:/opt/ncl/lib" .
           docker cp "$id:/opt/ncl/ncl-agent.jar" .
           docker rm "$id"
-          javac --release 8 -cp 'lib/*:ncl-agent.jar' -d . "$GITHUB_WORKSPACE/native-metal/FrameSmoke.java" "$GITHUB_WORKSPACE/native-metal/PerfCheck.java"
+          javac --release 8 -cp 'lib/*:ncl-agent.jar' -d . "$GITHUB_WORKSPACE/native-metal/FrameSmoke.java" "$GITHUB_WORKSPACE/native-metal/PerfCheck.java" "$GITHUB_WORKSPACE/native-metal/MetalSmoke.java" "$GITHUB_WORKSPACE/native-metal/WindowFixture.java"
           javac --release 8 -cp 'lib/*' -d . "$GITHUB_WORKSPACE/ncl-direct/image/GraphicsSmoke.java" "$GITHUB_WORKSPACE/mc1165/Probe.java"
           sudo apt-get update -qq
           sudo apt-get install -y xvfb
@@ -61,6 +61,7 @@ jobs:
           grep 'Probe::hot' probe.log
           grep 'RESULT=218527594' probe.log
           "${run[@]}" GraphicsSmoke
+          "${run[@]}" -Xverify:all -Dncl.direct=true -Dncl.only=true -Dorg.lwjgl.opengl.libname=/no/libGL.so -javaagent:/opt/ncl/ncl-agent.jar ncl.MetalSmoke
           "${run[@]}" -Xbatch -javaagent:/opt/ncl/ncl-agent.jar ncl.PerfCheck
           "${run[@]}" -Xint -javaagent:/opt/ncl/ncl-agent.jar ncl.PerfCheck interpreted
           "${run[@]}" -Dncl.stats=true -javaagent:/opt/ncl/ncl-agent.jar ncl.FrameSmoke

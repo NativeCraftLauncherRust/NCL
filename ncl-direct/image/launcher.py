@@ -80,7 +80,7 @@ def update():
 use_metal = tk.IntVar(value=0)
 modes = tk.Frame(panel, bg="#101d25")
 modes.pack()
-for number, label in enumerate(("OpenGL", "Metal display", "Metal direct (test)")):
+for number, label in enumerate(("OpenGL", "Metal display", "Metal direct", "Metal only (test)")):
     tk.Radiobutton(modes, text=label, variable=use_metal, value=number,
                    fg="white", bg="#101d25", selectcolor="#183947",
                    font=("DejaVu Sans", 12)).pack(side="left")

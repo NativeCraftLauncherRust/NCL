@@ -10,8 +10,13 @@ public final class FrameAgent implements ClassFileTransformer {
     public static void premain(String options, Instrumentation instrumentation) {
         try {
             instrumentation.addTransformer(new FrameAgent());
+            if (Boolean.getBoolean("ncl.only")) {
+                instrumentation.addTransformer(new MetalOnly());
+                System.err.println("NCL Metal only: GLFW_NO_API backend installed");
+            }
             if (Boolean.getBoolean("ncl.stats")) Monitor.start();
         } catch (LinkageError | RuntimeException error) {
+            if (Boolean.getBoolean("ncl.only")) throw error;
             System.err.println("NCL: instrumentation unavailable, keeping original presentation");
         }
     }

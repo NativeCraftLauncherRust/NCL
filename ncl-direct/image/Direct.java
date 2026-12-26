@@ -14,6 +14,7 @@ import static org.lwjgl.system.MemoryUtil.memAddress;
 public final class Direct {
     private static native ByteBuffer commands(int slot);
     private static final boolean enabled = Boolean.getBoolean("ncl.direct");
+    private static final boolean only = Boolean.getBoolean("ncl.only");
     private static boolean disabled, logged;
     private static ByteBuffer frame;
     static void invalidate(int id) { textures.remove(id); textures.remove(~id); }
@@ -50,6 +51,7 @@ public final class Direct {
     private static void fail(Throwable ex) {
         frame = null;
         disabled = true;
+        if (only) throw new IllegalStateException("Metal transfer unavailable",ex);
         System.err.println("NCL: direct disabled, resume GL next frame: " + ex);
     }
 
@@ -83,10 +85,22 @@ public final class Direct {
                 try {
                     glActiveTexture(GL_TEXTURE0);
                     glClientActiveTexture(GL_TEXTURE0);
-                    encode(mode,first,count,source);
+                    int checkpoint=frame.position(), draws=frame.getInt(8);
+                    try { encode(mode,first,count,source); }
+                    catch (RuntimeException failure) {
+                        frame.position(checkpoint);
+                        frame.putInt(8,draws);
+                        textures.values().removeIf(ref -> ref>draws);
+                        throw failure;
+                    }
                     if (source == null) chunks++; else clients++;
                     return; // The intercepted draw must never run on Mesa.
                 } catch (RuntimeException | LinkageError ex) {
+                    if (only) {
+                        omitted++;
+                        NativeState.unsupported("draw " + ex.getMessage());
+                        return;
+                    }
                     frame=null;
                     retry=30;
                     System.err.println("NCL: GL fallback for 30 frames: " + ex);
@@ -96,7 +110,7 @@ public final class Direct {
                 }
             }
         }
-        glDrawArrays(mode,first,count);
+        if (!only) glDrawArrays(mode,first,count);
     }
 
     private static void require(boolean value) {

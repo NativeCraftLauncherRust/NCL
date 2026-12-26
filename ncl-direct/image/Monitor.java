@@ -33,7 +33,7 @@ public final class Monitor {
                 String name = String.valueOf(GL11.glGetString(GL11.GL_RENDERER));
                 System.err.println("NCL: GL_RENDERER=" + name);
                 String lower = name.toLowerCase(java.util.Locale.ROOT);
-                renderer = lower.contains("llvmpipe") || lower.contains("softpipe") ? 1 : 2;
+                renderer = Boolean.getBoolean("ncl.only") ? 4 : lower.contains("llvmpipe") || lower.contains("softpipe") ? 1 : 2;
             } catch (RuntimeException | LinkageError e) { renderer = 3; }
         }
     }

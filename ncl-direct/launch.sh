@@ -18,6 +18,8 @@ while IFS= read -r jar || [[ -n $jar ]]; do
 done < "$here/libraries.txt"
 for m in lwjgl lwjgl-glfw lwjgl-jemalloc lwjgl-openal lwjgl-opengl lwjgl-stb lwjgl-tinyfd; do
     for suffix in '' -natives-linux-arm64; do
+        # Java descriptors still reference LWJGL types, but the Metal-only game has no GL JNI.
+        if [[ ${NCL_METAL:-0} == 3 && $m == lwjgl-opengl && -n $suffix ]]; then continue; fi
         jar="$here/lib/$m-3.3.3$suffix.jar"
         need "$jar"; cp+=":$jar"
     done
@@ -40,7 +42,9 @@ flags=()
 if [[ ${1:-} == --jit-log ]]; then
     flags=(-XX:+UseCompiler -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -XX:+PrintCompilation)
 fi
-if [[ ${NCL_METAL:-0} == 2 ]]; then
+if [[ ${NCL_METAL:-0} == 3 ]]; then
+    flags+=("-Dncl.only=true" "-Dncl.direct=true" "-javaagent:$here/ncl-agent.jar")
+elif [[ ${NCL_METAL:-0} == 2 ]]; then
     flags+=("-Dncl.direct=true" "-javaagent:$here/ncl-agent.jar")
 elif [[ ${NCL_METAL:-0} == 1 ]]; then
     flags+=("-javaagent:$here/ncl-agent.jar")

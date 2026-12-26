@@ -209,7 +209,7 @@ struct NCLGameSurface: View {
                 (1...12).map { Int(raw.loadUnaligned(fromByteOffset: $0 * 4, as: Int32.self)) }
             }
             let jit = a[5] == -1 ? "off" : a[5] < 0 ? "?" : a[5] == 0 ? "pending" : "\(a[5])ms"
-            let gpu = a[8] == 1 ? "SW" : a[8] == 2 ? "GL" : "?"
+            let gpu = a[8] == 4 ? "Metal only" : a[8] == 1 ? "SW" : a[8] == 2 ? "GL" : "?"
             let cpu = a[2] < 0 ? "?" : "\(a[2])%"
             stats = "\(a[0]) FPS · gap \(max(a[1],a[11]))ms · CPU \(cpu) · \(gpu)\n"
                 + "Heap \(a[3])/\(a[4]) MiB · JIT \(jit)\n"
