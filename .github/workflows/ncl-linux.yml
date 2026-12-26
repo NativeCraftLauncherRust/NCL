@@ -1,0 +1,24 @@
+name: ARM64 Linux image
+on:
+  workflow_dispatch:
+  push:
+    branches: [linux-direct-1165]
+    paths: ['ncl-direct/**', '.github/workflows/ncl-linux.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 ncl-direct/image/test_import.py
+      - run: bash ncl-direct/build.sh --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ncl-arm64-base-no-game
+          path: ncl-direct/out/*
+          retention-days: 3
+          compression-level: 0

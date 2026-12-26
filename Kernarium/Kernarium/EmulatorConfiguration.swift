@@ -426,10 +426,10 @@ enum GuestSelection {
 }
 
 enum RootfsImage {
-    /// The accepted KDE desktop image (tools/rootfs/desktop/images.json),
+    /// The NCL ARM64 image (ncl-direct/build.sh),
     /// which carries its own session setup. It applies only while the
     /// settings store no name: a stored name, `rootfs.erofs` included, is kept.
-    static let defaultFilename = "kde-20260929-r2.erofs"
+    static let defaultFilename = "ncl-1165.erofs"
     static let environmentKey = "KERNARIUM_ROOTFS"
 
     nonisolated static var documentsDirectory: URL {

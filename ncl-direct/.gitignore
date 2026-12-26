@@ -1,0 +1,4 @@
+out/
+lib/
+*.erofs
+__pycache__/
