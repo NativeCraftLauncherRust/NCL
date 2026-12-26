@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [linux-direct-1165, native-metal]
-    paths: ['ncl-direct/**', '.github/workflows/ncl-linux.yml']
+    paths: ['native-metal/GL*', 'ncl-direct/**', '.github/workflows/ncl-linux.yml']
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,16 @@ jobs:
         run: |
           g++ -std=c++20 -O2 -Wall -Wextra -Werror native-metal/BridgeCheck.cpp -o /tmp/ncl-bridge
           /tmp/ncl-bridge
+      - name: Compare GL encoder and Mesa reference
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libgl-dev libosmesa6-dev
+          gcc -std=c11 -DNCL_REFERENCE ncl-direct/image/ncl_demo.c native-metal/GLCheck.c -lOSMesa -o /tmp/mesa
+          /tmp/mesa
+          gcc -std=c11 -O2 -Wall -Wextra -Werror ncl-direct/image/ncl_gl.c ncl-direct/image/ncl_demo.c native-metal/GLCheck.c -lm -o /tmp/gl
+          /tmp/gl /tmp/page.bin
+          g++ -std=c++20 -Wall -Wextra -Werror native-metal/GLBridgeCheck.cpp -o /tmp/glbridge
+          /tmp/glbridge /tmp/page.bin /tmp/gl.bin
       - run: bash ncl-direct/build.sh
       - name: Verify bundle copy and checksum protection
         run: |
@@ -49,7 +59,7 @@ jobs:
           "${run[@]}" GraphicsSmoke
           docker run --rm --network none -u uml -e HOME=/home/uml -e DISPLAY=:77 \
             -v /tmp/.X11-unix:/tmp/.X11-unix:ro ncl-guest:1165 \
-            python3 -c 'import os,runpy,sys,tkinter; sys.path.insert(0,"/opt/ncl"); tkinter.Tk.mainloop=lambda w:w.update(); app=runpy.run_path("/opt/ncl/launcher.py"); assert len(app["buttons"])==4; print("Login, demo and bridge UI OK")'
+            python3 -c 'import os,runpy,sys,tkinter; sys.path.insert(0,"/opt/ncl"); tkinter.Tk.mainloop=lambda w:w.update(); app=runpy.run_path("/opt/ncl/launcher.py"); assert len(app["buttons"])==5; print("Login, demo and bridge UI OK")'
       - uses: actions/upload-artifact@v4
         with:
           name: ncl-arm64-base-no-game

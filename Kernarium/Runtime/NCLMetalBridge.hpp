@@ -6,6 +6,20 @@
 namespace ncl::bridge {
 inline void connectUI() noexcept
 {
+    glSink.store(
+        +[](std::uint32_t serial, const GLFrame& frame) noexcept -> bool {
+            static std::atomic_flag busy = ATOMIC_FLAG_INIT;
+            if (busy.test_and_set(std::memory_order_acquire))
+                return false;
+            const GLFrame copy = frame;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSData* payload = [NSData dataWithBytes:copy.data() length:sizeof(GLFrame)];
+                [[NSNotificationCenter defaultCenter] postNotificationName:@"NCLTriangleFrameV1"
+                    object:nil userInfo:@{@"serial": @(serial), @"angle": @0, @"scene": payload}];
+                busy.clear(std::memory_order_release);
+            });
+            return true;
+        }, std::memory_order_release);
     meshSink.store(
         +[](std::uint32_t serial, std::uint32_t angle, const Scene& scene) noexcept -> bool {
             static std::atomic_flag busy = ATOMIC_FLAG_INIT;

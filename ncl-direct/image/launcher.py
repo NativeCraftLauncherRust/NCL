@@ -24,11 +24,11 @@ status.pack(pady=15)
 
 
 def run(licensed):
-    if licensed in ("angle", "mesh"):
+    if licensed in ("angle", "mesh", "gl"):
         try:
             cmd = [str(base / "ncl-probe")]
-            if licensed == "mesh":
-                cmd.append("--mesh")
+            if licensed in ("mesh", "gl"):
+                cmd.append("--" + licensed)
             result = subprocess.run(cmd, timeout=25, capture_output=True, text=True)
             message = (result.stdout if result.returncode == 0 else result.stderr).strip()
             events.put(("probe", message[:200] or "Bridge test failed"))
@@ -77,10 +77,10 @@ def update():
 
 buttons = []
 for title, licensed in [("Microsoft sign-in", True), ("Play demo", False), ("Metal bridge test", "angle"),
-                        ("Texture + depth test", "mesh")]:
+                        ("Texture + depth test", "mesh"), ("OpenGL → Metal", "gl")]:
     button = tk.Button(panel, text=title, width=24, font=("DejaVu Sans", 14),
                        command=lambda mode=licensed: begin(mode))
-    button.pack(pady=6)
+    button.pack(pady=3)
     buttons.append(button)
 window.after(100, update)
 window.mainloop()

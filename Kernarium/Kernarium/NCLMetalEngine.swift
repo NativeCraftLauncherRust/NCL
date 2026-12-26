@@ -21,6 +21,7 @@ final class NCLMetalEngine {
     private let noDepthState: MTLDepthStencilState
     private var depthTarget: MTLTexture?
     private var cached: NCLScene?
+    private var gl: NCLGLRenderer?
 
     // Two float4 lanes per vertex. Keep the host and MSL strides identical.
     private static let source = """
@@ -101,6 +102,12 @@ final class NCLMetalEngine {
                 depthEnabled: Bool = true) throws -> MTLCommandBuffer {
         guard target.pixelFormat == Self.format, target.sampleCount == 1,
               let command = queue.makeCommandBuffer() else { throw Failure.unavailable("Invalid Metal target") }
+        if let scene, scene.count == 4032 {
+            if gl == nil { gl = try NCLGLRenderer(device: device) }
+            guard let gl else { throw Failure.unavailable("GL pipeline") }
+            try gl.encode(scene, target: target, command: command)
+            return command
+        }
         let pass = MTLRenderPassDescriptor()
         let color = pass.colorAttachments[0]!
         color.texture = target
@@ -179,6 +186,22 @@ final class NCLMetalEngine {
             staging.contents().load(fromByteOffset: y * stride + x * 4, as: SIMD4<UInt8>.self)
         }
         let bg = sample(3, 3), center = sample(64, 64)
+        if scene?.count == 4032 {
+            // Expected RGBA from the same OpenGL calls in native-metal/GLCheck.c.
+            let samples: [(Int, Int, SIMD4<UInt8>)] = [
+                (3,3,[10,20,31,255]), (32,32,[0,0,255,255]), (64,32,[255,255,0,255]),
+                (32,64,[255,0,0,255]), (74,70,[0,255,0,255]), (94,94,[180,40,210,255]),
+                (64,64,[128,255,128,191])
+            ]
+            for (x,y,expected) in samples {
+                let b = sample(x,y)
+                let rgba = SIMD4<UInt8>(b.z,b.y,b.x,b.w)
+                for lane in 0..<4 where abs(Int(rgba[lane]) - Int(expected[lane])) > 1 {
+                    throw Failure.unavailable("GL pixel (\(x),\(y)) got \(rgba), expected \(expected)")
+                }
+            }
+            return
+        }
         if scene != nil {
             let mint = SIMD4<UInt8>(200, 229, 42, 255)
             let gold = SIMD4<UInt8>(54, 207, 250, 255)

@@ -1,4 +1,4 @@
-name: Native Metal mesh and depth
+name: OpenGL to Metal
 on:
   push:
     branches: [native-metal]
@@ -20,6 +20,12 @@ jobs:
           xcrun --sdk iphoneos clang++ -x objective-c++ -std=c++20 -fobjc-arc -fblocks \
             -target arm64-apple-ios18.0 -Idarwin/device/gpu -IKernarium/Runtime \
             -fsyntax-only -include NCLMetalBridge.hpp /dev/null
+      - name: Record Linux-compatible OpenGL calls and decode the shared frame
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror ncl-direct/image/ncl_gl.c ncl-direct/image/ncl_demo.c native-metal/GLCheck.c -o "$RUNNER_TEMP/gl"
+          "$RUNNER_TEMP/gl" "$RUNNER_TEMP/page.bin"
+          clang++ -std=c++20 -Wall -Wextra -Werror native-metal/GLBridgeCheck.cpp -o "$RUNNER_TEMP/glbridge"
+          "$RUNNER_TEMP/glbridge" "$RUNNER_TEMP/page.bin" "$RUNNER_TEMP/gl.bin"
       - name: Compile iOS renderer and test view
         run: |
           set -eu
@@ -27,15 +33,15 @@ jobs:
           xcrun swiftc -frontend -parse KernariumApp.swift EmulatorSettingsView.swift ContentView.swift
           xcrun --sdk iphoneos swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
             -target arm64-apple-ios18.0 -swift-version 5 -parse-as-library -emit-library \
-            NCLMetalEngine.swift NCLScene.swift NCLMetalTest.swift -o "$RUNNER_TEMP/libNCLMetal.dylib"
+            NCLMetalEngine.swift NCLScene.swift NCLGLRenderer.swift NCLMetalTest.swift -o "$RUNNER_TEMP/libNCLMetal.dylib"
       - name: Compile standalone macOS pixel check
         run: |
           xcrun swiftc -parse-as-library Kernarium/Kernarium/NCLMetalEngine.swift \
-            Kernarium/Kernarium/NCLScene.swift native-metal/TriangleCheck.swift -o "$RUNNER_TEMP/triangle"
+            Kernarium/Kernarium/NCLScene.swift Kernarium/Kernarium/NCLGLRenderer.swift native-metal/TriangleCheck.swift -o "$RUNNER_TEMP/triangle"
       - name: Render and sample five pixels when a Metal GPU is available
         run: |
           code=0
-          "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/scene.bin" || code=$?
+          "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/scene.bin" "$RUNNER_TEMP/gl.bin" || code=$?
           if [ "$code" = 77 ]; then
             echo "::warning::No Metal GPU. Pixel test skipped."
             echo "GPU validation skipped (no Metal device)" >> "$GITHUB_STEP_SUMMARY"

@@ -33,6 +33,37 @@ inline bool validScene(const Scene& scene) noexcept
             return false;
     return true;
 }
+using GLFrame = std::array<std::uint32_t, 1008>;
+using GLSink = bool (*)(std::uint32_t, const GLFrame&) noexcept;
+inline std::atomic<GLSink> glSink {nullptr};
+
+inline bool validFrame(const GLFrame& frame) noexcept
+{
+    const auto end = frame[0];
+    if (end < 4 || end > frame.size() || frame[2] > 28 || frame[3] != 0)
+        return false;
+    unsigned pos = 4;
+    for (unsigned i = 0; i < frame[2]; ++i) {
+        if (end - pos < 4)
+            return false;
+        const auto count = frame[pos], flags = frame[pos + 1];
+        const auto width = frame[pos + 2], height = frame[pos + 3];
+        if (!count || count > 96 || count % 3 || flags > 127 ||
+            !width || width > 16 || !height || height > 16)
+            return false;
+        pos += 4;
+        if (count * 10 + width * height > end - pos)
+            return false;
+        for (unsigned j = 0; j < count * 10; ++j) {
+            auto f = std::bit_cast<float>(frame[pos++]);
+            if (!std::isfinite(f) || std::abs(f) > 1.0e6F)
+                return false;
+        }
+        pos += width * height;
+    }
+    return pos == end;
+}
+
 inline constexpr std::uint32_t magic = 0x324c434eU; // NCL2 little endian
 inline constexpr std::size_t pageBytes = 4096;
 inline constexpr std::uint32_t messageBytes = 64;
@@ -70,6 +101,17 @@ inline bool consume(void* memory, std::size_t size, Sink receive,
         const auto draw = meshSink.load(std::memory_order_acquire);
         if (hash == read(6) && read(4) == sequence && validScene(snapshot) && draw)
             result = draw(sequence, angle, snapshot) ? 1U : 3U;
+    }
+    if (length == pageBytes && read(2) == 3 && read(3) == pageBytes && read(7) == 3) {
+        GLFrame frame {};
+        auto hash = sequence ^ magic;
+        for (unsigned i = 0; i < frame.size(); ++i) {
+            frame[i] = read(16 + i);
+            hash = (hash ^ frame[i]) * 16777619U;
+        }
+        const auto draw = glSink.load(std::memory_order_acquire);
+        if (hash == read(6) && read(4) == sequence && validFrame(frame) && draw)
+            result = draw(sequence, frame) ? 1U : 3U;
     }
     __atomic_store_n(words + 9, result, __ATOMIC_RELAXED);
     __atomic_store_n(words + 8, sequence, __ATOMIC_RELEASE);
