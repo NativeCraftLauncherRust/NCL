@@ -10,6 +10,7 @@ public final class FrameAgent implements ClassFileTransformer {
     public static void premain(String options, Instrumentation instrumentation) {
         try {
             instrumentation.addTransformer(new FrameAgent());
+            if (Boolean.getBoolean("ncl.stats")) Monitor.start();
         } catch (LinkageError | RuntimeException error) {
             System.err.println("NCL: instrumentation unavailable, keeping original presentation");
         }
@@ -17,8 +18,8 @@ public final class FrameAgent implements ClassFileTransformer {
 
     @Override public byte[] transform(ClassLoader loader, String name, Class<?> type,
                                       ProtectionDomain domain, byte[] bytes) {
-        if (Boolean.getBoolean("ncl.direct") &&
-            ("dfp".equals(name) || "dfi".equals(name) || "dzz".equals(name))) {
+        if ((Boolean.getBoolean("ncl.direct") && ("dfp".equals(name) || "dfi".equals(name) || "dzz".equals(name)))
+            || (Boolean.getBoolean("ncl.stats") && ("djz".equals(name) || "dzz".equals(name)))) {
             ClassReader input = new ClassReader(bytes);
             ClassWriter output = new ClassWriter(input, ClassWriter.COMPUTE_MAXS);
             input.accept(new ClassVisitor(Opcodes.ASM9, output) {
@@ -28,7 +29,13 @@ public final class FrameAgent implements ClassFileTransformer {
                     return new MethodVisitor(Opcodes.ASM9, mv) {
                         @Override public void visitCode() {
                             super.visitCode();
+                            if (name.equals("djz") && method.equals("a") &&
+                                desc.equals("(Ljava/lang/String;Lgn$b;Ljava/util/function/Function;Lcom/mojang/datafixers/util/Function4;ZLdjz$a;)V"))
+                                mv.visitMethodInsn(Opcodes.INVOKESTATIC,"ncl/Monitor","loading","()V",false);
                             if (name.equals("dzz") && method.equals("a") && desc.equals("(FJLdfm;)V")) {
+                                if (Boolean.getBoolean("ncl.stats"))
+                                    mv.visitMethodInsn(Opcodes.INVOKESTATIC,"ncl/Monitor","world","()V",false);
+                                if (!Boolean.getBoolean("ncl.direct")) return;
                                 for (String field : new String[]{"f","c","d"}) {
                                     mv.visitMethodInsn(Opcodes.INVOKESTATIC,"djz","C","()Ldjz;",false);
                                     mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL,"djz","f","()Ldeg;",false);

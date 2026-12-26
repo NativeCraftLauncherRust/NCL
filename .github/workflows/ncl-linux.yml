@@ -46,7 +46,7 @@ jobs:
           docker cp "$id:/opt/ncl/lib" .
           docker cp "$id:/opt/ncl/ncl-agent.jar" .
           docker rm "$id"
-          javac --release 8 -cp 'lib/*:ncl-agent.jar' -d . "$GITHUB_WORKSPACE/native-metal/FrameSmoke.java"
+          javac --release 8 -cp 'lib/*:ncl-agent.jar' -d . "$GITHUB_WORKSPACE/native-metal/FrameSmoke.java" "$GITHUB_WORKSPACE/native-metal/PerfCheck.java"
           javac --release 8 -cp 'lib/*' -d . "$GITHUB_WORKSPACE/ncl-direct/image/GraphicsSmoke.java" "$GITHUB_WORKSPACE/mc1165/Probe.java"
           sudo apt-get update -qq
           sudo apt-get install -y xvfb
@@ -61,7 +61,9 @@ jobs:
           grep 'Probe::hot' probe.log
           grep 'RESULT=218527594' probe.log
           "${run[@]}" GraphicsSmoke
-          "${run[@]}" -javaagent:/opt/ncl/ncl-agent.jar ncl.FrameSmoke
+          "${run[@]}" -Xbatch -javaagent:/opt/ncl/ncl-agent.jar ncl.PerfCheck
+          "${run[@]}" -Xint -javaagent:/opt/ncl/ncl-agent.jar ncl.PerfCheck interpreted
+          "${run[@]}" -Dncl.stats=true -javaagent:/opt/ncl/ncl-agent.jar ncl.FrameSmoke
           docker run --rm --network none -u uml -e HOME=/home/uml -e DISPLAY=:77 \
             -v /tmp/.X11-unix:/tmp/.X11-unix:ro ncl-guest:1165 \
             python3 -c 'import os,runpy,sys,tkinter; sys.path.insert(0,"/opt/ncl"); tkinter.Tk.mainloop=lambda w:w.update(); app=runpy.run_path("/opt/ncl/launcher.py"); assert len(app["buttons"])==5; print("Login, demo and bridge UI OK")'

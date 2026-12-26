@@ -45,6 +45,20 @@ int main(int argc, char** argv) {
         std::printf("PASS: %ux%u, %zu bytes, fragmented, corrupt and truncated\n", w, h, size);
     }
     assert(received == 2);
+    statsSink.store(+[](uint32_t, std::span<const uint32_t> data) noexcept {
+        return data.size()==13 && data[1]==60;
+    });
+    page[16]=13;
+    page[17]=60;
+    auto bytes=ncl_seal(page.data(),42);
+    page[7]=7;
+    std::vector<Part> metrics{{page.data(),64},{page.data()+16,52}};
+    assert(consumeStream(metrics,bytes) && page[9]==1 && received==2);
+    page[8]=0;
+    page[17]++;
+    assert(consumeStream(metrics,bytes) && page[9]==2);
+    assert(!consumeStream(metrics,bytes+4));
+    std::puts("PASS: separate metrics channel, length and checksum");
     std::vector<uint32_t> packet(133);
     packet[0]=133;
     packet[2]=2;

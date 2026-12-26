@@ -7,6 +7,21 @@
 namespace ncl::bridge {
 inline void connectUI() noexcept
 {
+    statsSink.store(
+        +[](std::uint32_t serial, std::span<const std::uint32_t> frame) noexcept -> bool {
+            static std::atomic_flag busy = ATOMIC_FLAG_INIT;
+            if (busy.test_and_set(std::memory_order_acquire))
+                return false;
+            @autoreleasepool {
+                NSData* payload = [NSData dataWithBytes:frame.data() length:frame.size_bytes()];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [[NSNotificationCenter defaultCenter] postNotificationName:@"NCLPerfV7"
+                        object:nil userInfo:@{@"serial": @(serial), @"scene": payload}];
+                    busy.clear(std::memory_order_release);
+                });
+            }
+            return true;
+        }, std::memory_order_release);
     streamSink.store(
         +[](std::uint32_t serial, std::span<const std::uint32_t> frame) noexcept -> bool {
             static std::atomic_flag busy = ATOMIC_FLAG_INIT;

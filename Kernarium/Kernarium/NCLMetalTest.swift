@@ -166,6 +166,8 @@ struct NCLGuestTriangle: View {
 // The original guest window remains live for input and fallback. No frame,
 // paused GPU or lost producer: remove the overlay instead of freezing the game.
 struct NCLGameSurface: View {
+    @State private var stats = ""
+    @State private var tick = 0
     @State private var frame: Data?
     @State private var serial: UInt32 = 0
     @State private var disabled = false
@@ -194,6 +196,30 @@ struct NCLGameSurface: View {
                         .foregroundStyle(.white).padding(4).background(.black.opacity(0.6))
                 }
             }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !stats.isEmpty {
+                Text(stats).font(.caption2.monospacedDigit()).foregroundStyle(.white)
+                    .padding(5).background(.black.opacity(0.75)).allowsHitTesting(false)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("NCLPerfV7"))) { note in
+            guard let data = note.userInfo?["scene"] as? Data, data.count == 52 else { return }
+            let a = data.withUnsafeBytes { raw in
+                (1...12).map { Int(raw.loadUnaligned(fromByteOffset: $0 * 4, as: Int32.self)) }
+            }
+            let jit = a[5] == -1 ? "off" : a[5] < 0 ? "?" : a[5] == 0 ? "pending" : "\(a[5])ms"
+            let gpu = a[8] == 1 ? "SW" : a[8] == 2 ? "GL" : "?"
+            let cpu = a[2] < 0 ? "?" : "\(a[2])%"
+            stats = "\(a[0]) FPS · gap \(max(a[1],a[11]))ms · CPU \(cpu) · \(gpu)\n"
+                + "Heap \(a[3])/\(a[4]) MiB · JIT \(jit)\n"
+                + "ACK \(a[6]) · drop \(a[7]) · err \(a[10])"
+            if a[9] != 0 { stats += a[9] < 0 ? " · loading \(-a[9])ms" : " · world \(a[9])ms" }
+            tick &+= 1
+        }
+        .task(id: tick) {
+            do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
+            stats = ""
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("NCLGameFrameV4"))) { note in
             guard !disabled, let id = note.userInfo?["serial"] as? NSNumber,

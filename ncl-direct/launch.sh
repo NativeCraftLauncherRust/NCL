@@ -45,6 +45,12 @@ if [[ ${NCL_METAL:-0} == 2 ]]; then
 elif [[ ${NCL_METAL:-0} == 1 ]]; then
     flags+=("-javaagent:$here/ncl-agent.jar")
 fi
+if [[ ${NCL_STATS:-0} == 1 ]]; then
+    flags+=("-Dncl.stats=true")
+    if [[ ${NCL_METAL:-0} == 0 ]]; then
+        flags+=("-Dncl.monitorOnly=true" "-javaagent:$here/ncl-agent.jar")
+    fi
+fi
 account=(--demo --username Player --uuid 00000000000000000000000000000000 --accessToken 0 --userType legacy)
 if [[ ${NCL_MODE:-demo} == licensed ]]; then
     account=(--username "${NCL_NAME:?}" --uuid "${NCL_ID:?}" --accessToken "${NCL_TOKEN:?}" --userType msa)

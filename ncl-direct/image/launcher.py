@@ -63,6 +63,7 @@ def update():
                 env = dict(os.environ, **item)
                 env["NCL_GAME"] = str(Path(env["NCL_GAME"]) / item.get("NCL_ID", "demo"))
                 env["NCL_METAL"] = str(use_metal.get())
+                env["NCL_STATS"] = str(stats.get())
                 cmd = str(base / "launch.sh")
                 window.destroy()
                 os.execve(cmd, [cmd], env)
@@ -83,6 +84,9 @@ for number, label in enumerate(("OpenGL", "Metal display", "Metal direct (test)"
     tk.Radiobutton(modes, text=label, variable=use_metal, value=number,
                    fg="white", bg="#101d25", selectcolor="#183947",
                    font=("DejaVu Sans", 12)).pack(side="left")
+stats = tk.IntVar(value=1)
+tk.Checkbutton(modes, text="Stats", variable=stats, fg="white", bg="#101d25",
+               selectcolor="#183947", font=("DejaVu Sans", 12)).pack(side="left")
 buttons = []
 for title, licensed in [("Microsoft sign-in", True), ("Play demo", False), ("Metal bridge test", "angle"),
                         ("Texture + depth test", "mesh"), ("OpenGL → Metal", "gl")]:

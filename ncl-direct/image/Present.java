@@ -5,9 +5,15 @@ import java.nio.ByteBuffer;
 import org.lwjgl.opengl.*;
 
 public final class Present {
-    private static native ByteBuffer reserve(int width, int height);
-    static native int publish();
-    static void load() {
+    private static native ByteBuffer reserve(int slot, int width, int height);
+    private static native int send(int slot);
+    static volatile Transfers queue;
+    static int acquire() {
+        if (queue == null) queue = new Transfers(Present::send);
+        return queue.acquire();
+    }
+    static void publish() { queue.submit(); }
+    static synchronized void load() {
         if (!loaded) {
             System.load("/opt/ncl/libNCLPresent.so");
             loaded = true;
@@ -17,7 +23,9 @@ public final class Present {
     private static long next;
 
     public static void capture(Object source, Object main, int framebuffer, int w, int h) {
-        if (source != main || disabled || framebuffer <= 0 || w <= 0 || h <= 0 ||
+        if (source != main) return;
+        Monitor.frame();
+        if (Boolean.getBoolean("ncl.monitorOnly") || disabled || framebuffer <= 0 || w <= 0 || h <= 0 ||
             w > 8192 || h > 8192) return;
         if (Direct.finish(framebuffer)) return;
         if (w > 2048 || h > 2048) return;
@@ -26,14 +34,12 @@ public final class Present {
         next = now + 33_333_333L;
         try {
             load();
-            ByteBuffer frame = reserve(w, h);
+            ByteBuffer frame = reserve(acquire(), w, h);
             if (frame == null) throw new IllegalStateException("no guest mapping");
             read(framebuffer, w, h, frame);
-            int result = publish();
-            if (result == 3) return;
-            if (result != 1) throw new IllegalStateException("no host acknowledgement");
+            publish();
             if (!announced) {
-                System.err.println("NCL: Metal accepted main framebuffer " + w + "x" + h);
+                System.err.println("NCL: Metal queued main framebuffer " + w + "x" + h);
                 announced = true;
             }
         } catch (LinkageError | RuntimeException error) {

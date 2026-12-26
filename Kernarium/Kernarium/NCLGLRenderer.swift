@@ -9,7 +9,37 @@ final class NCLGLRenderer {
     private let blended: MTLRenderPipelineState
     private var states: [Int: MTLDepthStencilState] = [:]
     private var depth: MTLTexture?
-    private var textures: [Data: MTLTexture] = [:]
+    // Immutable resources. Keys include every byte, so animated textures and
+    // changed vertices cannot alias. Metal retains submitted resources on eviction.
+    private final class Cache<Resource> {
+        private var entries: [Data: (Resource, Int, Int)] = [:]
+        private var bytes = 0
+        private var clock = 0
+        private let budget: Int
+        init(_ budget: Int) { self.budget = budget }
+        func get(_ key: Data) -> Resource? {
+            guard let item = entries[key] else { return nil }
+            clock += 1
+            entries[key] = (item.0, item.1, clock)
+            return item.0
+        }
+        func add(_ key: Data, _ value: Resource, _ allocation: Int) {
+            let size = allocation + key.count
+            guard size <= budget else { return }
+            while bytes + size > budget || entries.count >= 256 {
+                guard let oldest = entries.min(by: { $0.value.2 < $1.value.2 }) else { break }
+                bytes -= oldest.value.1
+                entries.removeValue(forKey: oldest.key)
+            }
+            clock += 1
+            entries[key] = (value, size, clock)
+            bytes += size
+        }
+    }
+    private let textures = Cache<MTLTexture>(36 << 20)
+    private let meshes = Cache<MTLBuffer>(12 << 20)
+    private(set) var textureHits = 0
+    private(set) var meshHits = 0
 
     private static let shader = """
     #include <metal_stdlib>
@@ -64,8 +94,8 @@ final class NCLGLRenderer {
         return result
     }
 
-    private func texture(_ data: Data, width: Int, height: Int) throws -> MTLTexture {
-        if data.count <= 4104, let cached = textures[data] { return cached }
+    private func texture(_ data: Data, width: Int, height: Int, cache: Bool) throws -> MTLTexture {
+        if cache, let cached = textures.get(data) { textureHits += 1; return cached }
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
         desc.usage = .shaderRead
@@ -76,8 +106,7 @@ final class NCLGLRenderer {
             result.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
                            withBytes: raw.baseAddress! + 8, bytesPerRow: width * 4)
         }
-        if textures.count >= 32 { textures.removeAll() }
-        if data.count <= 4104 { textures[data] = result }
+        if cache { textures.add(data, result, result.allocatedSize) }
         return result
     }
 
@@ -97,8 +126,7 @@ final class NCLGLRenderer {
                 desc.storageMode = .private
                 depth = device.makeTexture(descriptor: desc)
             }
-            guard let depth, let start = raw.baseAddress,
-                  let buffer = device.makeBuffer(length: min(end * 4, 16781248), options: .storageModeShared)
+            guard let depth, let start = raw.baseAddress
             else { throw NCLMetalEngine.Failure.unavailable("GL frame allocation") }
             let pass = MTLRenderPassDescriptor()
             let color = pass.colorAttachments[0]!
@@ -128,15 +156,24 @@ final class NCLGLRenderer {
                     guard f.isFinite, abs(f) <= 1e6 else { throw invalid }
                     pos += 1
                 }
-                buffer.contents().advanced(by: vertices * 4).copyMemory(
-                    from: start + vertices * 4, byteCount: count * 40)
+                let mesh = Data(bytes: start + vertices * 4, count: count * 40)
+                let buffer: MTLBuffer
+                if let cached = meshes.get(mesh) {
+                    buffer = cached
+                    meshHits += 1
+                } else {
+                    guard let created = device.makeBuffer(bytes: start + vertices * 4,
+                        length: count * 40, options: .storageModeShared) else { throw invalid }
+                    buffer = created
+                    meshes.add(mesh, created, created.allocatedSize)
+                }
                 let image: MTLTexture
                 if w == 0 {
                     image = images[h-1]
                 } else {
                     var key = Data(bytes: start + (vertices - 2) * 4, count: 8)
                     key.append(contentsOf: raw[(pos * 4)..<((pos + w * h) * 4)])
-                    image = try texture(key, width: w, height: h)
+                    image = try texture(key, width: w, height: h, cache: direct || data.count <= 4032)
                 }
                 images.append(image)
                 var cutout: UInt32 = direct && flags & 8 != 0 ? 1 : 0
@@ -146,7 +183,7 @@ final class NCLGLRenderer {
                 pos += w * h
                 encoder.setRenderPipelineState(flags & 4 == 0 ? solid : blended)
                 encoder.setDepthStencilState(try depthState(flags))
-                encoder.setVertexBuffer(buffer, offset: vertices * 4, index: 0)
+                encoder.setVertexBuffer(buffer, offset: 0, index: 0)
                 encoder.setFragmentTexture(image, index: 0)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
             }

@@ -12,7 +12,7 @@ import static org.lwjgl.system.MemoryUtil.memAddress;
 
 // Only called from the render thread. Texture references expire at frame end.
 public final class Direct {
-    private static native ByteBuffer commands();
+    private static native ByteBuffer commands(int slot);
     private static final boolean enabled = Boolean.getBoolean("ncl.direct");
     private static boolean disabled, logged;
     private static ByteBuffer frame, scratch;
@@ -25,7 +25,7 @@ public final class Direct {
         if (!enabled || disabled || id <= 0 || width < 1 || height < 1 || width > 8192 || height > 8192) return;
         try {
             Present.load();
-            ByteBuffer memory = commands();
+            ByteBuffer memory = commands(Present.acquire());
             if (memory == null) throw new IllegalStateException("no mapping");
             start(memory,id,width,height);
         } catch (RuntimeException | LinkageError ex) { fail(ex); }
@@ -51,9 +51,8 @@ public final class Direct {
             if (frame.getInt(8) == 0) throw new IllegalStateException("empty frame");
             if (frame.position()==448) throw new IllegalStateException("reserved mesh size");
             frame.putInt(0,frame.position()/4);
-            int status = Present.publish();
-            if (status != 1 && status != 3) throw new IllegalStateException("ACK " + status);
-            if (status == 1 && (!logged || (chunks > 0 && clients > 0 && !both))) {
+            Present.publish();
+            if (!logged || (chunks > 0 && clients > 0 && !both)) {
                 System.err.println("NCL: direct Metal VBO=" + chunks + " client=" + clients +
                     " textures=" + textures.size() + " omitted=" + omitted);
                 logged = true;

@@ -34,7 +34,10 @@ struct TriangleCheck {
         }
         words[0] = UInt32(words.count)
         try engine.checkPixels(scene: words.withUnsafeBytes { Data($0) }, direct: true)
-        print("PASS: direct texture reuse, depth and alpha cutout")
+        let hits = engine.cacheHits
+        try engine.checkPixels(scene: words.withUnsafeBytes { Data($0) }, direct: true)
+        precondition(engine.cacheHits.0 > hits.0 && engine.cacheHits.1 >= hits.1 + 3)
+        print("PASS: direct texture reuse, depth and alpha cutout, cross-frame Metal buffer and texture hits")
         let scene: Data
         if CommandLine.arguments.count >= 2 {
             scene = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))

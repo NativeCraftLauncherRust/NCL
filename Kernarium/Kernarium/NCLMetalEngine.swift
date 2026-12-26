@@ -22,6 +22,7 @@ final class NCLMetalEngine {
     private var depthTarget: MTLTexture?
     private var cached: NCLScene?
     private var gl: NCLGLRenderer?
+    var cacheHits: (Int,Int) { (gl?.textureHits ?? 0, gl?.meshHits ?? 0) }
 
     // Two float4 lanes per vertex. Keep the host and MSL strides identical.
     private static let source = """
