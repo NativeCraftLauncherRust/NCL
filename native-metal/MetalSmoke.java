@@ -48,8 +48,13 @@ public final class MetalSmoke {
         glOrtho(1,3,-1,1,-1,1);
         ByteBuffer frame=ByteBuffer.allocateDirect(2048);
         Direct.start(frame,id,854,480);
+        glClearColor(1,0,0,1);
+        glClear(16384);
+        glTexParameteri(3553,10240,9729);
+        glAlphaFunc(516,0.5f);
+        glEnable(3008);
         Direct.vbo(7,0,4);
-        if (frame.getInt(8)!=1 || frame.getInt(16)!=6 || frame.getInt(20)!=291 ||
+        if (frame.getInt(8)!=1 || frame.getInt(16)!=6 || frame.getInt(4)!=0xff0000ff || frame.getInt(20)!=(291|8|3584|4096|(128<<13)|(4<<21)) ||
             frame.getFloat(80)!=2 || frame.getFloat(144)!=-2 || frame.getFloat(160)!=-1 ||
             frame.getFloat(184)!=1 || frame.getFloat(188)!=0 || frame.getInt(400)!=-1)
             throw new AssertionError("matrix, depth, upload or vertex packet");

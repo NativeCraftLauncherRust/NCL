@@ -58,10 +58,22 @@ final class NCLGLRenderer {
         return o;
     }
     fragment float4 glFragment(Out in [[stage_in]], texture2d<float> image [[texture(0)]],
-                               constant uint &cutout [[buffer(0)]]) {
+                               constant uint &state [[buffer(0)]]) {
         constexpr sampler point(coord::normalized, address::clamp_to_edge, filter::nearest);
-        float4 result = image.sample(point, in.uv) * in.color;
-        if (cutout && result.a <= 0.1) discard_fragment();
+        constexpr sampler smoothSample(coord::normalized, address::clamp_to_edge, filter::linear);
+        float2 uv = in.uv;
+        if (state & 1024u) uv.x = fract(uv.x);
+        if (state & 2048u) uv.y = fract(uv.y);
+        float4 result = ((state & 512u) ? image.sample(smoothSample, uv) : image.sample(point, uv)) * in.color;
+        if (state & 4096u) {
+            float ref = float((state >> 13) & 255u) / 255.0;
+            float a = result.a;
+            uint op = (state >> 21) & 7u;
+            bool pass = op == 7u || (op == 1u && a < ref) || (op == 2u && a == ref)
+                || (op == 3u && a <= ref) || (op == 4u && a > ref)
+                || (op == 5u && a != ref) || (op == 6u && a >= ref);
+            if (!pass) discard_fragment();
+        } else if ((state & 8u) && result.a <= 0.1) discard_fragment();
         return result;
     }
     """
@@ -153,7 +165,7 @@ final class NCLGLRenderer {
                 let count = word(pos), flags = word(pos+1), w = word(pos+2), h = word(pos+3)
                 pos += 4
                 let matrices = flags & 256 != 0 ? 32 : 0
-                guard (1...6144).contains(count), count % 3 == 0, flags <= (direct ? 511 : 127),
+                guard (1...6144).contains(count), count % 3 == 0, flags <= (direct ? 0xffffff : 127),
                       (w == 0 ? (direct && h > 0 && h <= images.count) :
                        ((1...2048).contains(w) && (1...2048).contains(h))),
                       pos + matrices + count * 10 + w * h <= end else { throw invalid }
@@ -189,7 +201,7 @@ final class NCLGLRenderer {
                     image = try texture(key, width: w, height: h, cache: direct || data.count <= 4032)
                 }
                 images.append(image)
-                var cutout: UInt32 = direct && flags & 8 != 0 ? 1 : 0
+                var cutout: UInt32 = direct ? UInt32(flags) : 0
                 encoder.setFragmentBytes(&cutout, length: 4, index: 0)
                 encoder.setFrontFacing(.counterClockwise)
                 encoder.setCullMode(flags & 128 != 0 ? .back : .none)

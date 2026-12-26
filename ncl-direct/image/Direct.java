@@ -48,6 +48,14 @@ public final class Direct {
         frame.putInt(0).putInt(0xffefba85).putInt(0).putInt(width | (height << 16));
     }
 
+    static void clear(int id,int rgba) {
+        if (only && frame!=null && id==target) {
+            frame.position(16);
+            frame.putInt(4,rgba).putInt(8,0);
+            textures.clear();
+        }
+    }
+
     private static void fail(Throwable ex) {
         frame = null;
         disabled = true;
@@ -155,6 +163,7 @@ public final class Direct {
         int flags = (glIsEnabled(GL_DEPTH_TEST)?1:0) | (glGetBoolean(GL_DEPTH_WRITEMASK)?2:0) |
             (glIsEnabled(GL_BLEND)?4:0) | (glIsEnabled(GL_ALPHA_TEST)?8:0) |
             (((glGetInteger(GL_DEPTH_FUNC)-GL_NEVER)^1)<<4) | (glIsEnabled(GL_CULL_FACE)?128:0);
+        if (only) flags |= NativeState.fragmentFlags(tex);
         int n = step==4 ? 6 : 3;
         for (int i=0;i<count;) {
             int groups = Math.min(6144/n,(count-i)/step);

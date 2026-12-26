@@ -53,7 +53,7 @@ inline bool validFrame(std::span<const std::uint32_t> frame, bool large = false)
             return false;
         const auto count = frame[pos], flags = frame[pos + 1];
         const auto width = frame[pos + 2], height = frame[pos + 3];
-        if (!count || count > (large ? 6144U : 96U) || count % 3 || flags > (direct ? 511U : 127U) ||
+        if (!count || count > (large ? 6144U : 96U) || count % 3 || flags > (direct ? 0xffffffU : 127U) ||
             !height || (width == 0 ? (!direct || height > i) :
                 (width > (large ? 2048U : 16U) || height > (large ? 2048U : 16U))))
             return false;

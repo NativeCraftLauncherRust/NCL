@@ -24,6 +24,35 @@ public final class NativeState {
     private static int next=1, draw, read, proxyWidth, proxyHeight;
     private static boolean depthWrite=true;
     private static long lastSwap;
+    private static final Map<Integer,Integer> samplers=new HashMap<>();
+    private static int alpha=GL_ALWAYS, threshold, clearColor;
+    private static int channel(float v) { return Math.round(Math.min(1,Math.max(0,v))*255); }
+    public static void glClearColor(float r,float g,float b,float a) {
+        clearColor=channel(r)|(channel(g)<<8)|(channel(b)<<16)|(channel(a)<<24);
+    }
+    public static void glClear(int mask) {
+        if ((mask & GL_COLOR_BUFFER_BIT)!=0) Direct.clear(draw,clearColor);
+    }
+    public static void glAlphaFunc(int compare,float reference) {
+        alpha=compare;
+        threshold=channel(reference);
+    }
+    public static void glTexParameterf(int target,int key,float value) { glTexParameteri(target,key,(int)value); }
+    public static void glTexParameteri(int target,int key,int value) {
+        if(target!=GL_TEXTURE_2D) return;
+        int id=glGetInteger(GL_TEXTURE_BINDING_2D);
+        int flags=samplers.getOrDefault(id,3072);
+        if(key==GL_TEXTURE_MAG_FILTER) flags=(flags&~512)|(value==GL_LINEAR?512:0);
+        if(key==GL_TEXTURE_WRAP_S) flags=(flags&~1024)|(value==GL_REPEAT?1024:0);
+        if(key==GL_TEXTURE_WRAP_T) flags=(flags&~2048)|(value==GL_REPEAT?2048:0);
+        samplers.put(id,flags);
+    }
+    static int fragmentFlags(int tex) {
+        int settings=tex==0 ? 0 : samplers.getOrDefault(tex,3072);
+        if(enabled.contains(GL_ALPHA_TEST))
+            settings|=4096|(threshold<<13)|(((alpha-GL_NEVER)&7)<<21);
+        return settings;
+    }
     static {
         ints.put(GL_UNPACK_ALIGNMENT,4);
         ints.put(GL_PACK_ALIGNMENT,4);
@@ -89,6 +118,7 @@ public final class NativeState {
         if(target==GL_TEXTURE_2D) bindings.put(active,id);
     }
     public static void glDeleteTextures(int id) {
+        samplers.remove(id);
         bindings.values().removeIf(v -> v==id);
         attachments.values().removeIf(v -> v==id);
     }

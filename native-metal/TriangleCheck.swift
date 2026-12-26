@@ -52,6 +52,16 @@ struct TriangleCheck {
         transformed[0] = UInt32(transformed.count)
         try engine.checkPixels(scene: transformed.withUnsafeBytes { Data($0) }, direct: true)
         print("PASS: GPU model and projection order, menu quad")
+        // Reject alpha 0.5 against GREATER 0.75, exposing a red clear.
+        transformed[1] = 0xff0000ff
+        transformed[5] = 259 | 8 | 3584 | 4096 | (192 << 13) | (4 << 21)
+        for i in 0..<6 {
+            transformed[40+i*10+6] = 0
+            transformed[40+i*10+7] = Float(1).bitPattern
+            transformed[40+i*10+9] = Float(0.5).bitPattern
+        }
+        try engine.checkPixels(scene: transformed.withUnsafeBytes { Data($0) }, direct: true)
+        print("PASS: Metal-only custom alpha comparison and clear")
         let scene: Data
         if CommandLine.arguments.count >= 2 {
             scene = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
