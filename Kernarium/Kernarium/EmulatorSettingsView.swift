@@ -70,6 +70,11 @@ struct EmulatorSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Diagnostics") {
+                    NavigationLink("Native Metal Triangle") {
+                        NCLMetalTest()
+                    }
+                }
                 Section("Hardware") {
                     Toggle("Retina mode", isOn: $configuration.retinaMode)
                         .accessibilityIdentifier("retinaModeToggle")

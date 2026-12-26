@@ -1,0 +1,37 @@
+name: Native Metal triangle
+on:
+  push:
+    branches: [native-metal]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  triangle:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile iOS renderer and test view
+        run: |
+          set -eu
+          cd Kernarium/Kernarium
+          xcrun swiftc -frontend -parse KernariumApp.swift EmulatorSettingsView.swift
+          xcrun --sdk iphoneos swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -target arm64-apple-ios18.0 -swift-version 5 -parse-as-library -emit-library \
+            NCLMetalEngine.swift NCLMetalTest.swift -o "$RUNNER_TEMP/libNCLMetal.dylib"
+      - name: Compile standalone macOS pixel check
+        run: |
+          xcrun swiftc -parse-as-library Kernarium/Kernarium/NCLMetalEngine.swift \
+            native-metal/TriangleCheck.swift -o "$RUNNER_TEMP/triangle"
+      - name: Render and sample five pixels when a Metal GPU is available
+        run: |
+          code=0
+          "$RUNNER_TEMP/triangle" || code=$?
+          if [ "$code" = 77 ]; then
+            echo "::warning::No Metal GPU. Pixel test skipped."
+            echo "GPU validation skipped (no Metal device)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            exit "$code"
+          fi

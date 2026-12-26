@@ -31,7 +31,11 @@ struct KernariumApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            if ProcessInfo.processInfo.arguments.contains("-NCLMetalTriangle") {
+                NCLMetalTest()
+            } else {
+                ContentView()
+            }
         }
     }
 }
