@@ -18,6 +18,23 @@ struct TriangleCheck {
         let engine = try NCLMetalEngine(device: device)
         try engine.checkPixels()
         print("PASS: RGB triangle")
+        // A near red quad, a farther green quad and a transparent cutout.
+        // All reuse one white texel. Neither later draw may overwrite red.
+        var words: [UInt32] = [0, 0xff000000, 3, (480 << 16) | 854]
+        let corners: [(Float,Float)] = [(-1,-1),(1,-1),(1,1),(-1,-1),(1,1),(-1,1)]
+        for index in 0..<3 {
+            words += [6, index == 2 ? 11 : 3, index == 0 ? 1 : 0, 1]
+            let z: Float = [0.0, 0.5, -0.5][index]
+            let tint: [Float] = index == 0 ? [1,0,0,1] : [0,1,0,index == 1 ? 1 : 0]
+            for (x,y) in corners {
+                let fields: [Float] = [x,y,z,1,0,0] + tint
+                words += fields.map { $0.bitPattern }
+            }
+            if index == 0 { words.append(0xffffffff) }
+        }
+        words[0] = UInt32(words.count)
+        try engine.checkPixels(scene: words.withUnsafeBytes { Data($0) }, direct: true)
+        print("PASS: direct texture reuse, depth and alpha cutout")
         let scene: Data
         if CommandLine.arguments.count >= 2 {
             scene = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))

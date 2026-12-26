@@ -155,7 +155,7 @@ final class NCLMetalEngine {
     }
 
     /// One diagnostic frame only. Never wait for GPU completion in the display loop.
-    func checkPixels(scene: Data? = nil, depthEnabled: Bool = true) throws {
+    func checkPixels(scene: Data? = nil, depthEnabled: Bool = true, direct: Bool = false) throws {
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Self.format, width: 128, height: 128, mipmapped: false)
         desc.storageMode = .private
@@ -186,6 +186,12 @@ final class NCLMetalEngine {
             staging.contents().load(fromByteOffset: y * stride + x * 4, as: SIMD4<UInt8>.self)
         }
         let bg = sample(3, 3), center = sample(64, 64)
+        if direct {
+            guard center == SIMD4<UInt8>(0,0,255,255), bg == center else {
+                throw Failure.unavailable("Direct depth, texture reference or alpha cutout failed")
+            }
+            return
+        }
         if let scene, scene.count > 4032 {
             guard sample(64,16) == SIMD4<UInt8>(255,0,0,255),
                   sample(64,112) == SIMD4<UInt8>(0,0,255,255) else {

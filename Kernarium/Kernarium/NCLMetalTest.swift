@@ -190,7 +190,7 @@ struct NCLGameSurface: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black)
                 .overlay(alignment: .topLeading) {
-                    Text("Metal · \(serial)").font(.caption2.monospaced())
+                    Text(frame[12...15].contains(where: { $0 != 0 }) ? "Metal Direct · \(serial)" : "Metal · \(serial)").font(.caption2.monospaced())
                         .foregroundStyle(.white).padding(4).background(.black.opacity(0.6))
                 }
             }
