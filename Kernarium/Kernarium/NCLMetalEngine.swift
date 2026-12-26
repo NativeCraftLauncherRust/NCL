@@ -18,6 +18,7 @@ final class NCLMetalEngine {
     private let vertices: MTLBuffer
     private let textured: MTLRenderPipelineState
     private let depthState: MTLDepthStencilState
+    private let noDepthState: MTLDepthStencilState
     private var depthTarget: MTLTexture?
     private var cached: NCLScene?
 
@@ -77,6 +78,14 @@ final class NCLMetalEngine {
             throw Failure.unavailable("Depth state unavailable")
         }
         depthState = state
+        // Keep the depth attachment and provide a complete state on every draw.
+        let disabled = MTLDepthStencilDescriptor()
+        disabled.depthCompareFunction = .always
+        disabled.isDepthWriteEnabled = false
+        guard let bypass = device.makeDepthStencilState(descriptor: disabled) else {
+            throw Failure.unavailable("Cannot create depth bypass state")
+        }
+        noDepthState = bypass
         let data: [SIMD4<Float>] = [
             [0, 0.78, 0, 1], [1, 0.24, 0.16, 1],
             [-0.6755, -0.39, 0, 1], [0.10, 1, 0.57, 1],
@@ -122,7 +131,7 @@ final class NCLMetalEngine {
         encoder.setVertexBytes(&frame, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
         if scene != nil, let mesh = cached {
             encoder.setRenderPipelineState(textured)
-            encoder.setDepthStencilState(depthEnabled ? depthState : nil)
+            encoder.setDepthStencilState(depthEnabled ? depthState : noDepthState)
             encoder.setVertexBuffer(mesh.vertex, offset: 0, index: 0)
             encoder.setFragmentTexture(mesh.texture, index: 0)
             for offset in [0, 12] {
