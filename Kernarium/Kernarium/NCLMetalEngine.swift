@@ -84,21 +84,31 @@ final class NCLMetalEngine {
     func checkPixels() throws {
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Self.format, width: 128, height: 128, mipmapped: false)
-        desc.storageMode = .shared
+        desc.storageMode = .private
         desc.usage = .renderTarget
         guard let texture = device.makeTexture(descriptor: desc) else {
             throw Failure.unavailable("Cannot allocate test texture")
         }
         let command = try encode(target: texture, angle: 0)
+        // Explicit GPU copy avoids CPU texture coherence differences on Intel Macs.
+        let stride = 128 * 4
+        guard let staging = device.makeBuffer(length: stride * 128, options: .storageModeShared),
+              let blit = command.makeBlitCommandEncoder() else {
+            throw Failure.unavailable("Cannot allocate readback resources")
+        }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0,
+                  sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: 128, height: 128, depth: 1),
+                  to: staging, destinationOffset: 0, destinationBytesPerRow: stride,
+                  destinationBytesPerImage: stride * 128)
+        blit.endEncoding()
         command.commit()
         command.waitUntilCompleted()
         guard command.status == .completed else {
             throw Failure.unavailable(command.error?.localizedDescription ?? "GPU test failed")
         }
         func sample(_ x: Int, _ y: Int) -> SIMD4<UInt8> {
-            var pixel = SIMD4<UInt8>(repeating: 0)
-            texture.getBytes(&pixel, bytesPerRow: 4, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
-            return pixel
+            staging.contents().load(fromByteOffset: y * stride + x * 4, as: SIMD4<UInt8>.self)
         }
         let bg = sample(3, 3), center = sample(64, 64)
         let top = sample(64, 28), left = sample(34, 81), right = sample(94, 81)

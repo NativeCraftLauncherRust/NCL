@@ -68,7 +68,7 @@ private struct NCLTriangleSurface: UIViewRepresentable {
     }
 
     @MainActor
-    final class Driver: NSObject, @preconcurrency MTKViewDelegate {
+    final class Driver: NSObject, MTKViewDelegate {
         var engine: NCLMetalEngine?
         var report: ((String, Bool) -> Void)?
         private var last: CFTimeInterval?

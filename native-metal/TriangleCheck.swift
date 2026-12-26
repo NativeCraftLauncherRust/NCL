@@ -9,6 +9,7 @@ struct TriangleCheck {
             print("SKIP: no Metal GPU. Run the pixel check on an Apple device.")
             exit(77)
         }
+        print("GPU: \(device.name)")
         let engine = try NCLMetalEngine(device: device)
         try engine.checkPixels()
         print("PASS: five BGRA samples on \(device.name)")
