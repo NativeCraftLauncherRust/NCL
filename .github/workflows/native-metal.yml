@@ -13,11 +13,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Test shared memory and compile the iOS notification bridge
+        run: |
+          clang++ -std=c++20 -Wall -Wextra -Werror native-metal/BridgeCheck.cpp -o "$RUNNER_TEMP/bridge"
+          "$RUNNER_TEMP/bridge"
+          xcrun --sdk iphoneos clang++ -x objective-c++ -std=c++20 -fobjc-arc -fblocks \
+            -target arm64-apple-ios18.0 -Idarwin/device/gpu -IKernarium/Runtime \
+            -fsyntax-only -include NCLMetalBridge.hpp /dev/null
       - name: Compile iOS renderer and test view
         run: |
           set -eu
           cd Kernarium/Kernarium
-          xcrun swiftc -frontend -parse KernariumApp.swift EmulatorSettingsView.swift
+          xcrun swiftc -frontend -parse KernariumApp.swift EmulatorSettingsView.swift ContentView.swift
           xcrun --sdk iphoneos swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
             -target arm64-apple-ios18.0 -swift-version 5 -parse-as-library -emit-library \
             NCLMetalEngine.swift NCLMetalTest.swift -o "$RUNNER_TEMP/libNCLMetal.dylib"

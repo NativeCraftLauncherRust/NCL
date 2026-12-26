@@ -5,6 +5,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY prepare.sh /build/prepare.sh
 RUN bash /build/prepare.sh
 
+FROM debian:trixie-slim AS bridge
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libdrm-dev
+COPY image/ncl_wire.h image/ncl_probe.c /build/
+RUN gcc -std=c11 -O2 -Wall -Wextra -Werror -I/usr/include/libdrm /build/ncl_probe.c -o /ncl-probe
+
 FROM debian:trixie-slim AS guest
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -18,6 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     useradd -m -s /bin/bash -G input,video,render,audio uml && \
     systemctl mask getty@tty1.service getty@tty0.service && \
     truncate -s 0 /etc/machine-id
+COPY --from=bridge /ncl-probe /opt/ncl/ncl-probe
 COPY --from=java /opt/java/openjdk /opt/java/openjdk
 COPY --from=dependencies /build/lib /opt/ncl/lib
 COPY launch.sh libraries.txt image/start.sh image/disk.sh image/checksums.json image/launcher.py image/install_game.py image/login.py /opt/ncl/

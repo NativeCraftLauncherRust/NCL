@@ -105,6 +105,10 @@ struct ContentView: View {
             floatingButtons
         }
         .ignoresSafeArea(.keyboard)
+        .overlay(alignment: .topLeading) {
+            NCLGuestTriangle()
+                .allowsHitTesting(false)
+        }
         .overlay {
             // Over the guest and its controls: the guest is not running.
             if let pause = spacePause.pause {

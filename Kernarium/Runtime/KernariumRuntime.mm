@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "KernariumRuntime.h"
+#include "NCLMetalBridge.hpp"
 #include "KernariumAdbChannel.hpp"
 #if KERNARIUM_RUNTIME_ANDROID_GUEST
 #include "KernariumAndroidPreparation.hpp"
@@ -2272,6 +2273,7 @@ private:
                 request_.rootfsPath.ends_with("/ncl-runtime.erofs")) {
                 const auto parent = request_.overlayPath.substr(0, request_.overlayPath.rfind('/'));
                 arguments.emplace_back("ubd2=" + parent + "/game.img");
+                ncl::bridge::connectUI();
             }
         }
 #endif

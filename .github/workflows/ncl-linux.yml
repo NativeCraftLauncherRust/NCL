@@ -2,7 +2,7 @@ name: ARM64 Linux image
 on:
   workflow_dispatch:
   push:
-    branches: [linux-direct-1165]
+    branches: [linux-direct-1165, native-metal]
     paths: ['ncl-direct/**', '.github/workflows/ncl-linux.yml']
 permissions:
   contents: read
@@ -15,6 +15,10 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 ncl-direct/image/test_installer.py
+      - name: Check ARM64 shared-memory protocol
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror native-metal/BridgeCheck.cpp -o /tmp/ncl-bridge
+          /tmp/ncl-bridge
       - run: bash ncl-direct/build.sh
       - name: Verify bundle copy and checksum protection
         run: |
@@ -45,7 +49,7 @@ jobs:
           "${run[@]}" GraphicsSmoke
           docker run --rm --network none -u uml -e HOME=/home/uml -e DISPLAY=:77 \
             -v /tmp/.X11-unix:/tmp/.X11-unix:ro ncl-guest:1165 \
-            python3 -c 'import os,runpy,sys,tkinter; sys.path.insert(0,"/opt/ncl"); tkinter.Tk.mainloop=lambda w:w.update(); app=runpy.run_path("/opt/ncl/launcher.py"); assert len(app["buttons"])==2; print("Login and demo UI OK")'
+            python3 -c 'import os,runpy,sys,tkinter; sys.path.insert(0,"/opt/ncl"); tkinter.Tk.mainloop=lambda w:w.update(); app=runpy.run_path("/opt/ncl/launcher.py"); assert len(app["buttons"])==3; print("Login, demo and bridge UI OK")'
       - uses: actions/upload-artifact@v4
         with:
           name: ncl-arm64-base-no-game

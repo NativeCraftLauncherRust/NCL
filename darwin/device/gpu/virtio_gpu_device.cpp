@@ -3,6 +3,7 @@
 #include "virtio_gpu_device.hpp"
 
 #include "edid_colour.hpp"
+#include "ncl_bridge.hpp"
 #include "edid_timing.hpp"
 #include "platform/frame_figures.hpp"
 #include "platform/graphics_wait_figures.hpp"
@@ -3319,6 +3320,22 @@ std::vector<std::uint8_t> VirtioGpuDevice::processInternal(
             .depth = transfer->box.depth,
         };
         auto success = response(*header, protocol::GpuResponse::okNoData);
+        // A dedicated guest-page buffer can carry one NCL control message.
+        // All other transfers retain the normal renderer and fence handling.
+        const auto& candidate = resource->second;
+        if (command == protocol::GpuCommand::transferToHost3d &&
+            (header->flags & protocol::gpuFlagFence) != 0 && replayPayload_ == nullptr &&
+            candidate.guestPages && candidate.target == pipeBufferTarget &&
+            candidate.width == ncl::bridge::pageBytes && candidate.height == 1 &&
+            candidate.vectors.size() == 1 && transfer->offset == 0 && transfer->level == 0 &&
+            box.x == 0 && box.y == 0 && box.z == 0 &&
+            box.width == ncl::bridge::messageBytes && box.height == 1 && box.depth == 1 &&
+            ncl::bridge::consume(candidate.vectors.front().iov_base, candidate.vectors.front().iov_len,
+                ncl::bridge::sink.load(std::memory_order_acquire))) {
+            if (!completeFence(*header, fenceCookie, deferredFence))
+                return response(*header, protocol::GpuResponse::errorUnspecified);
+            return success;
+        }
         /* A kept transfer runs on the bytes copied when it arrived. */
         const int transferred = replayPayload_ != nullptr
             ? UML_GPU_RENDERER.transferResourceFromBytes(

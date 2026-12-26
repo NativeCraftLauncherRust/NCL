@@ -24,6 +24,14 @@ status.pack(pady=15)
 
 
 def run(licensed):
+    if licensed is None:
+        try:
+            result = subprocess.run([str(base / "ncl-probe")], timeout=25, capture_output=True, text=True)
+            message = (result.stdout if result.returncode == 0 else result.stderr).strip()
+            events.put(("probe", message[:200] or "Bridge test failed"))
+        except (OSError, subprocess.TimeoutExpired) as error:
+            events.put(("error", str(error)[:200]))
+        return
     try:
         account = login(events.put) if licensed else {"NCL_MODE": "demo"}
         install(Path(os.environ["MC_HOME"]), events.put)
@@ -40,7 +48,7 @@ def run(licensed):
 def begin(licensed):
     for button in buttons:
         button.configure(state="disabled")
-    status.configure(text="Connecting...")
+    status.configure(text="Linux → Metal: sending 120 frames..." if licensed is None else "Connecting...")
     threading.Thread(target=run, args=(licensed,), daemon=True).start()
 
 
@@ -65,7 +73,7 @@ def update():
 
 
 buttons = []
-for title, licensed in [("Microsoft sign-in", True), ("Play demo", False)]:
+for title, licensed in [("Microsoft sign-in", True), ("Play demo", False), ("Metal bridge test", None)]:
     button = tk.Button(panel, text=title, width=24, font=("DejaVu Sans", 14),
                        command=lambda mode=licensed: begin(mode))
     button.pack(pady=6)
