@@ -49,7 +49,7 @@ jobs:
           "${run[@]}" GraphicsSmoke
           docker run --rm --network none -u uml -e HOME=/home/uml -e DISPLAY=:77 \
             -v /tmp/.X11-unix:/tmp/.X11-unix:ro ncl-guest:1165 \
-            python3 -c 'import os,runpy,sys,tkinter; sys.path.insert(0,"/opt/ncl"); tkinter.Tk.mainloop=lambda w:w.update(); app=runpy.run_path("/opt/ncl/launcher.py"); assert len(app["buttons"])==3; print("Login, demo and bridge UI OK")'
+            python3 -c 'import os,runpy,sys,tkinter; sys.path.insert(0,"/opt/ncl"); tkinter.Tk.mainloop=lambda w:w.update(); app=runpy.run_path("/opt/ncl/launcher.py"); assert len(app["buttons"])==4; print("Login, demo and bridge UI OK")'
       - uses: actions/upload-artifact@v4
         with:
           name: ncl-arm64-base-no-game

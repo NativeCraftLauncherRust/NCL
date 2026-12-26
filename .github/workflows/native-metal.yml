@@ -1,4 +1,4 @@
-name: Native Metal triangle
+name: Native Metal mesh and depth
 on:
   push:
     branches: [native-metal]
@@ -16,7 +16,7 @@ jobs:
       - name: Test shared memory and compile the iOS notification bridge
         run: |
           clang++ -std=c++20 -Wall -Wextra -Werror native-metal/BridgeCheck.cpp -o "$RUNNER_TEMP/bridge"
-          "$RUNNER_TEMP/bridge"
+          "$RUNNER_TEMP/bridge" "$RUNNER_TEMP/scene.bin"
           xcrun --sdk iphoneos clang++ -x objective-c++ -std=c++20 -fobjc-arc -fblocks \
             -target arm64-apple-ios18.0 -Idarwin/device/gpu -IKernarium/Runtime \
             -fsyntax-only -include NCLMetalBridge.hpp /dev/null
@@ -27,15 +27,15 @@ jobs:
           xcrun swiftc -frontend -parse KernariumApp.swift EmulatorSettingsView.swift ContentView.swift
           xcrun --sdk iphoneos swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
             -target arm64-apple-ios18.0 -swift-version 5 -parse-as-library -emit-library \
-            NCLMetalEngine.swift NCLMetalTest.swift -o "$RUNNER_TEMP/libNCLMetal.dylib"
+            NCLMetalEngine.swift NCLScene.swift NCLMetalTest.swift -o "$RUNNER_TEMP/libNCLMetal.dylib"
       - name: Compile standalone macOS pixel check
         run: |
           xcrun swiftc -parse-as-library Kernarium/Kernarium/NCLMetalEngine.swift \
-            native-metal/TriangleCheck.swift -o "$RUNNER_TEMP/triangle"
+            Kernarium/Kernarium/NCLScene.swift native-metal/TriangleCheck.swift -o "$RUNNER_TEMP/triangle"
       - name: Render and sample five pixels when a Metal GPU is available
         run: |
           code=0
-          "$RUNNER_TEMP/triangle" || code=$?
+          "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/scene.bin" || code=$?
           if [ "$code" = 77 ]; then
             echo "::warning::No Metal GPU. Pixel test skipped."
             echo "GPU validation skipped (no Metal device)" >> "$GITHUB_STEP_SUMMARY"

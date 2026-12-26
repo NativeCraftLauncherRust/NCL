@@ -3329,9 +3329,10 @@ std::vector<std::uint8_t> VirtioGpuDevice::processInternal(
             candidate.width == ncl::bridge::pageBytes && candidate.height == 1 &&
             candidate.vectors.size() == 1 && transfer->offset == 0 && transfer->level == 0 &&
             box.x == 0 && box.y == 0 && box.z == 0 &&
-            box.width == ncl::bridge::messageBytes && box.height == 1 && box.depth == 1 &&
+            (box.width == ncl::bridge::messageBytes || box.width == ncl::bridge::meshBytes) &&
+            box.height == 1 && box.depth == 1 &&
             ncl::bridge::consume(candidate.vectors.front().iov_base, candidate.vectors.front().iov_len,
-                ncl::bridge::sink.load(std::memory_order_acquire))) {
+                ncl::bridge::sink.load(std::memory_order_acquire), box.width)) {
             if (!completeFence(*header, fenceCookie, deferredFence))
                 return response(*header, protocol::GpuResponse::errorUnspecified);
             return success;

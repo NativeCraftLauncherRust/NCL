@@ -6,6 +6,20 @@
 namespace ncl::bridge {
 inline void connectUI() noexcept
 {
+    meshSink.store(
+        +[](std::uint32_t serial, std::uint32_t angle, const Scene& scene) noexcept -> bool {
+            static std::atomic_flag busy = ATOMIC_FLAG_INIT;
+            if (busy.test_and_set(std::memory_order_acquire))
+                return false;
+            const Scene copy = scene;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSData* payload = [NSData dataWithBytes:copy.data() length:sizeof(Scene)];
+                [[NSNotificationCenter defaultCenter] postNotificationName:@"NCLTriangleFrameV1"
+                    object:nil userInfo:@{@"serial": @(serial), @"angle": @(angle), @"scene": payload}];
+                busy.clear(std::memory_order_release);
+            });
+            return true;
+        }, std::memory_order_release);
     ncl::bridge::sink.store(
         +[](std::uint32_t serial, std::uint32_t millidegrees) noexcept -> bool {
             // Bound UI work even if the guest submits faster than Metal.

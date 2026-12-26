@@ -16,6 +16,10 @@ final class NCLMetalEngine {
     let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private let vertices: MTLBuffer
+    private let textured: MTLRenderPipelineState
+    private let depthState: MTLDepthStencilState
+    private var depthTarget: MTLTexture?
+    private var cached: NCLScene?
 
     // Two float4 lanes per vertex. Keep the host and MSL strides identical.
     private static let source = """
@@ -33,6 +37,21 @@ final class NCLMetalEngine {
         return result;
     }
     fragment float4 nclFragment(Raster in [[stage_in]]) { return in.color; }
+    struct MeshOut { float4 position [[position]]; float2 uv; };
+    vertex MeshOut meshVertex(uint id [[vertex_id]], const device float *v [[buffer(0)]],
+                              constant float4 &frame [[buffer(1)]]) {
+        uint i = 5 * id;
+        float2 p = float2(v[i], v[i+1]);
+        float2 q = float2(frame.x*p.x - frame.y*p.y, frame.y*p.x + frame.x*p.y);
+        MeshOut result;
+        result.position = float4(q * frame.zw, v[i+2], 1);
+        result.uv = float2(v[i+3], v[i+4]);
+        return result;
+    }
+    fragment float4 meshFragment(MeshOut in [[stage_in]], texture2d<float> atlas [[texture(0)]]) {
+        constexpr sampler point(coord::normalized, address::clamp_to_edge, filter::nearest);
+        return atlas.sample(point, in.uv);
+    }
     """
 
     init(device: MTLDevice) throws {
@@ -46,6 +65,18 @@ final class NCLMetalEngine {
         descriptor.fragmentFunction = library.makeFunction(name: "nclFragment")
         descriptor.colorAttachments[0].pixelFormat = Self.format
         pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+        descriptor.label = "NCL • Indexed RGBA + depth"
+        descriptor.vertexFunction = library.makeFunction(name: "meshVertex")
+        descriptor.fragmentFunction = library.makeFunction(name: "meshFragment")
+        descriptor.depthAttachmentPixelFormat = .depth32Float
+        textured = try device.makeRenderPipelineState(descriptor: descriptor)
+        let depth = MTLDepthStencilDescriptor()
+        depth.depthCompareFunction = .less
+        depth.isDepthWriteEnabled = true
+        guard let state = device.makeDepthStencilState(descriptor: depth) else {
+            throw Failure.unavailable("Depth state unavailable")
+        }
+        depthState = state
         let data: [SIMD4<Float>] = [
             [0, 0.78, 0, 1], [1, 0.24, 0.16, 1],
             [-0.6755, -0.39, 0, 1], [0.10, 1, 0.57, 1],
@@ -57,7 +88,8 @@ final class NCLMetalEngine {
         vertices = buffer
     }
 
-    func encode(target: MTLTexture, angle: Float) throws -> MTLCommandBuffer {
+    func encode(target: MTLTexture, angle: Float, scene: Data? = nil,
+                depthEnabled: Bool = true) throws -> MTLCommandBuffer {
         guard target.pixelFormat == Self.format, target.sampleCount == 1,
               let command = queue.makeCommandBuffer() else { throw Failure.unavailable("Invalid Metal target") }
         let pass = MTLRenderPassDescriptor()
@@ -66,22 +98,48 @@ final class NCLMetalEngine {
         color.loadAction = .clear
         color.storeAction = .store
         color.clearColor = MTLClearColorMake(0.025, 0.045, 0.085, 1)
+        if let scene {
+            if cached?.bytes != scene { cached = try NCLScene(device: device, data: scene) }
+            if depthTarget?.width != target.width || depthTarget?.height != target.height {
+                let desc = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: .depth32Float, width: target.width, height: target.height, mipmapped: false)
+                desc.usage = .renderTarget
+                desc.storageMode = .private
+                depthTarget = device.makeTexture(descriptor: desc)
+            }
+            guard let depthTarget else { throw Failure.unavailable("Depth allocation failed") }
+            pass.depthAttachment.texture = depthTarget
+            pass.depthAttachment.clearDepth = 1
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.storeAction = .dontCare
+        }
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else {
             throw Failure.unavailable("Cannot create Metal render encoder")
         }
         let width = Float(target.width), height = Float(target.height)
         let side = min(width, height)
         var frame = SIMD4<Float>(cos(angle), sin(angle), side / width, side / height)
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setVertexBuffer(vertices, offset: 0, index: 0)
         encoder.setVertexBytes(&frame, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        if scene != nil, let mesh = cached {
+            encoder.setRenderPipelineState(textured)
+            encoder.setDepthStencilState(depthEnabled ? depthState : nil)
+            encoder.setVertexBuffer(mesh.vertex, offset: 0, index: 0)
+            encoder.setFragmentTexture(mesh.texture, index: 0)
+            for offset in [0, 12] {
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: 6, indexType: .uint16,
+                                              indexBuffer: mesh.index, indexBufferOffset: offset)
+            }
+        } else {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setVertexBuffer(vertices, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
         encoder.endEncoding()
         return command
     }
 
     /// One diagnostic frame only. Never wait for GPU completion in the display loop.
-    func checkPixels() throws {
+    func checkPixels(scene: Data? = nil, depthEnabled: Bool = true) throws {
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Self.format, width: 128, height: 128, mipmapped: false)
         desc.storageMode = .private
@@ -89,7 +147,7 @@ final class NCLMetalEngine {
         guard let texture = device.makeTexture(descriptor: desc) else {
             throw Failure.unavailable("Cannot allocate test texture")
         }
-        let command = try encode(target: texture, angle: 0)
+        let command = try encode(target: texture, angle: 0, scene: scene, depthEnabled: depthEnabled)
         // Explicit GPU copy avoids CPU texture coherence differences on Intel Macs.
         let stride = 128 * 4
         guard let staging = device.makeBuffer(length: stride * 128, options: .storageModeShared),
@@ -111,6 +169,17 @@ final class NCLMetalEngine {
             staging.contents().load(fromByteOffset: y * stride + x * 4, as: SIMD4<UInt8>.self)
         }
         let bg = sample(3, 3), center = sample(64, 64)
+        if scene != nil {
+            let mint = SIMD4<UInt8>(200, 229, 42, 255)
+            let gold = SIMD4<UInt8>(54, 207, 250, 255)
+            let purple = SIMD4<UInt8>(173, 71, 152, 255)
+            guard bg.w == 255, bg.z < 12, sample(20, 28) == mint,
+                  sample(40, 28) == gold, sample(100, 91) == purple,
+                  center == (depthEnabled ? gold : purple) else {
+                throw Failure.unavailable("Depth=\(depthEnabled) BGRA: \(sample(20,28)) \(sample(40,28)) \(sample(100,91)) \(center)")
+            }
+            return
+        }
         let top = sample(64, 28), left = sample(34, 81), right = sample(94, 81)
         guard bg.x < 30, bg.y < 20, bg.z < 12, bg.w == 255,
               center.x > 90, center.y > 90, center.z > 80, center.w == 255,

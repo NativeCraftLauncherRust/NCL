@@ -17,7 +17,14 @@ static bool record(std::uint32_t serial, std::uint32_t angle) noexcept
     return serial != 0 && angle < 360000;
 }
 
-int main()
+static ncl::bridge::Scene copied;
+static bool recordMesh(std::uint32_t, std::uint32_t, const ncl::bridge::Scene& scene) noexcept
+{
+    copied = scene;
+    return true;
+}
+
+int main(int argc, char** argv)
 {
     using namespace ncl::bridge;
     std::array<std::uint32_t, 1024> local {};
@@ -41,6 +48,30 @@ int main()
     assert(consume(p, pageBytes, [](std::uint32_t, std::uint32_t) noexcept { return false; }));
     assert(ncl_response(p, 4) == 3 && calls == 1);
     std::puts("PASS: bounds, protocol, stale ACK, malformed and busy");
+    meshSink.store(recordMesh);
+    ncl_submit_mesh(p, 10, 45000);
+    assert(consume(p, pageBytes, record, meshBytes) && ncl_response(p, 10) == 1);
+    auto bad = copied;
+    bad[42] = 8;
+    assert(!validScene(bad));
+    bad = copied;
+    bad[2] = 0x7fc00000;
+    assert(!validScene(bad));
+    bad = copied;
+    bad[1] = 0;
+    assert(!validScene(bad));
+    ncl_submit_mesh(p, 11, 0);
+    p[127] ^= 1;
+    assert(consume(p, pageBytes, record, meshBytes) && ncl_response(p, 11) == 2);
+    assert(copied.back() != p[127]);
+    ncl_submit_mesh(p, 12, 0);
+    assert(consume(p, pageBytes, record) && ncl_response(p, 12) == 2);
+    if (argc == 2) {
+        auto *out = std::fopen(argv[1], "wb");
+        assert(out && std::fwrite(copied.data(), 1, sizeof(copied), out) == 448);
+        std::fclose(out);
+    }
+    std::puts("PASS: mesh bounds, snapshot, length and checksum");
 #ifndef _WIN32
     // Two processes, real MAP_SHARED memory. Pipes model only the virtio doorbell and fence.
     alarm(20);
@@ -55,7 +86,8 @@ int main()
     if (child == 0) {
         close(request[0]); close(reply[1]);
         for (unsigned i = 1; i <= 10000; ++i) {
-            ncl_submit(p, i, i * 3000 % 360000);
+            if (i % 2) ncl_submit_mesh(p, i, i * 3000 % 360000);
+            else ncl_submit(p, i, i * 3000 % 360000);
             assert(write(request[1], &bell, 1) == 1 && read(reply[0], &bell, 1) == 1);
             assert(ncl_response(p, i) == 1);
         }
@@ -65,12 +97,12 @@ int main()
     for (unsigned i = 1; i <= 10000; ++i) {
         assert(read(request[0], &bell, 1) == 1);
         assert(p[4] == i && p[5] == i * 3000 % 360000);
-        assert(consume(p, pageBytes, record));
+        assert(consume(p, pageBytes, record, i % 2 ? meshBytes : messageBytes));
         assert(write(reply[1], &bell, 1) == 1);
     }
     int status = 0;
     assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    assert(calls == 10001);
+    assert(calls == 5001);
     munmap(mapped, pageBytes);
     std::puts("PASS: 10000 cross-process shared-memory round trips");
 #endif

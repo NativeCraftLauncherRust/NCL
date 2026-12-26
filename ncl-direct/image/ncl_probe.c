@@ -32,8 +32,9 @@ static int open_gpu(void)
     return -1;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    int mesh = argc == 2 && !strcmp(argv[1], "--mesh");
     int fd = open_gpu();
     if (fd < 0) { fprintf(stderr, "No accessible virtio_gpu render node\n"); return 1; }
     // PIPE_BUFFER, VIRGL_FORMAT_R8_UNORM, VIRGL_BIND_CUSTOM
@@ -47,12 +48,13 @@ int main(void)
     uint32_t *page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, map.offset);
     if (page == MAP_FAILED) { perror("mmap"); return 1; }
     struct drm_virtgpu_3d_transfer_to_host tx = {
-        .bo_handle = bo.bo_handle, .box = {.w = 64, .h = 1, .d = 1}
+        .bo_handle = bo.bo_handle, .box = {.w = mesh ? 512u : 64u, .h = 1, .d = 1}
     };
     struct drm_virtgpu_3d_wait wait = {.handle = bo.bo_handle};
     unsigned accepted = 0;
     for (uint32_t seq = 1; seq <= 120; ++seq) {
-        ncl_submit(page, seq, seq * 3000 % 360000);
+        if (mesh) ncl_submit_mesh(page, seq, seq * 3000 % 360000);
+        else ncl_submit(page, seq, seq * 3000 % 360000);
         if (call(fd, DRM_IOCTL_VIRTGPU_TRANSFER_TO_HOST, &tx) ||
             call(fd, DRM_IOCTL_VIRTGPU_WAIT, &wait)) { perror("virtio fence"); return 1; }
         uint32_t result = ncl_response(page, seq);

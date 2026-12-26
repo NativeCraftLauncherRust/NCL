@@ -5,6 +5,8 @@ import SwiftUI
 
 struct NCLMetalTest: View {
     @State private var paused = false
+    @State private var mesh = true
+    @State private var depth = true
     @State private var status = "Checking Metal…"
     @State private var failed = false
 
@@ -12,11 +14,19 @@ struct NCLMetalTest: View {
         VStack(spacing: 16) {
             Text("NCL   /   NATIVE METAL").font(.caption.monospaced().bold()).tracking(2)
             if !failed {
-                NCLTriangleSurface(paused: paused) { message, error in
+                Picker("Scene", selection: $mesh) {
+                    Text("Triangle").tag(false)
+                    Text("Texture + depth").tag(true)
+                }.pickerStyle(.segmented)
+                NCLTriangleSurface(paused: paused, scene: mesh ? NCLScene.sample : nil, depth: depth) { message, error in
                     status = message
                     failed = error
                 }
-                .accessibilityLabel("Metal RGB triangle")
+                .accessibilityLabel(mesh ? "Indexed textured quads" : "Metal RGB triangle")
+                if mesh {
+                    Toggle("Depth test", isOn: $depth)
+                    Text(depth ? "Near surface in front" : "Last draw in front").font(.caption)
+                }
             }
             Text(status).font(.footnote.monospaced()).multilineTextAlignment(.center)
                 .accessibilityIdentifier("nclMetalStatus")
@@ -34,6 +44,8 @@ struct NCLMetalTest: View {
 private struct NCLTriangleSurface: UIViewRepresentable {
     let paused: Bool
     var remoteAngle: Float? = nil
+    var scene: Data? = nil
+    var depth = true
     let report: (String, Bool) -> Void
 
     func makeCoordinator() -> Driver { Driver() }
@@ -50,9 +62,11 @@ private struct NCLTriangleSurface: UIViewRepresentable {
             guard let device = view.device else { throw NCLMetalEngine.Failure.unavailable("No Metal device") }
             let engine = try NCLMetalEngine(device: device)
             try engine.checkPixels()
+            try engine.checkPixels(scene: NCLScene.sample)
+            try engine.checkPixels(scene: NCLScene.sample, depthEnabled: false)
             driver.engine = engine
             view.delegate = driver
-            driver.publish("\(device.name) · 5 pixel checks passed", false)
+            driver.publish("\(device.name) · RGB, texture and depth passed", false)
         } catch {
             driver.publish(error.localizedDescription, true)
         }
@@ -62,9 +76,11 @@ private struct NCLTriangleSurface: UIViewRepresentable {
     func updateUIView(_ view: MTKView, context: Context) {
         let driver = context.coordinator
         driver.remoteAngle = remoteAngle
+        driver.scene = scene
+        driver.depth = depth
         view.isPaused = paused || driver.engine == nil || remoteAngle != nil
-        view.enableSetNeedsDisplay = remoteAngle != nil
-        if remoteAngle != nil { view.setNeedsDisplay() }
+        view.enableSetNeedsDisplay = view.isPaused
+        if view.isPaused { view.setNeedsDisplay() }
     }
 
     static func dismantleUIView(_ view: MTKView, coordinator: Driver) {
@@ -80,6 +96,8 @@ private struct NCLTriangleSurface: UIViewRepresentable {
         private var last: CFTimeInterval?
         private var angle: Float = 0
         var remoteAngle: Float?
+        var scene: Data?
+        var depth = true
 
         func publish(_ message: String, _ failed: Bool) {
             DispatchQueue.main.async { [weak self] in self?.report?(message, failed) }
@@ -93,7 +111,8 @@ private struct NCLTriangleSurface: UIViewRepresentable {
             angle += Float(min(now - (last ?? now), 0.05)) * 0.55
             last = now
             do {
-                let command = try engine.encode(target: drawable.texture, angle: remoteAngle ?? angle)
+                let command = try engine.encode(target: drawable.texture, angle: remoteAngle ?? angle,
+                                                scene: scene, depthEnabled: depth)
                 command.present(drawable)
                 command.commit()
             } catch {
@@ -107,6 +126,7 @@ private struct NCLTriangleSurface: UIViewRepresentable {
 // Only visible during guest-driven traffic. No local rotation in this view.
 struct NCLGuestTriangle: View {
     @State private var serial: UInt32 = 0
+    @State private var mesh: Data?
     @State private var rotation: Float = 0
     @State private var failure: String?
 
@@ -115,7 +135,7 @@ struct NCLGuestTriangle: View {
             Color.clear.frame(width: 1, height: 1)
             if serial != 0 {
                 VStack(spacing: 4) {
-                    NCLTriangleSurface(paused: true, remoteAngle: rotation) { text, failed in
+                    NCLTriangleSurface(paused: true, remoteAngle: rotation, scene: mesh) { text, failed in
                         if failed { failure = text }
                     }
                     .frame(width: 148, height: 148)
@@ -131,6 +151,7 @@ struct NCLGuestTriangle: View {
             guard let id = note.userInfo?["serial"] as? NSNumber,
                   let degrees = note.userInfo?["angle"] as? NSNumber else { return }
             rotation = degrees.floatValue * .pi / 180000
+            mesh = note.userInfo?["scene"] as? Data
             serial = id.uint32Value
         }
         .task(id: serial) {

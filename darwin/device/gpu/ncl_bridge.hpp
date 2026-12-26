@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
+#include <array>
 #include <atomic>
+#include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -11,11 +14,31 @@ namespace ncl::bridge {
 // doorbell. Never retain a pointer into guest RAM after dispatch returns.
 using Sink = bool (*)(std::uint32_t, std::uint32_t) noexcept;
 inline std::atomic<Sink> sink {nullptr};
+using Scene = std::array<std::uint32_t, 112>;
+using MeshSink = bool (*)(std::uint32_t, std::uint32_t, const Scene&) noexcept;
+inline std::atomic<MeshSink> meshSink {nullptr};
+inline constexpr std::uint32_t meshBytes = 512;
+
+inline bool validScene(const Scene& scene) noexcept
+{
+    if (scene[0] != (8U | (12U << 16)) || scene[1] != (8U | (8U << 16)))
+        return false;
+    for (unsigned i = 0; i < 40; ++i) {
+        const auto value = std::bit_cast<float>(scene[2 + i]);
+        if (!std::isfinite(value) || value > 1.0F || value < (i % 5 < 2 ? -1.0F : 0.0F))
+            return false;
+    }
+    for (unsigned i = 42; i < 48; ++i)
+        if ((scene[i] & 65535U) >= 8 || (scene[i] >> 16) >= 8)
+            return false;
+    return true;
+}
 inline constexpr std::uint32_t magic = 0x324c434eU; // NCL2 little endian
 inline constexpr std::size_t pageBytes = 4096;
 inline constexpr std::uint32_t messageBytes = 64;
 
-inline bool consume(void* memory, std::size_t size, Sink receive) noexcept
+inline bool consume(void* memory, std::size_t size, Sink receive,
+                    std::uint32_t length = messageBytes) noexcept
 {
     if (!receive || !memory || size != pageBytes ||
         reinterpret_cast<std::uintptr_t>(memory) % alignof(std::uint32_t) != 0)
@@ -33,7 +56,21 @@ inline bool consume(void* memory, std::size_t size, Sink receive) noexcept
         angle < 360000 && read(6) == (sequence ^ angle ^ magic) &&
         read(7) == 1 && read(4) == sequence;
     // 1 queued, 2 malformed, 3 UI busy. ACK does not imply presentation.
-    const std::uint32_t result = !valid ? 2U : (receive(sequence, angle) ? 1U : 3U);
+    std::uint32_t result = 2;
+    if (length == messageBytes && valid) {
+        result = receive(sequence, angle) ? 1U : 3U;
+    } else if (length == meshBytes && read(2) == 2 && read(3) == meshBytes &&
+               read(7) == 2 && angle < 360000) {
+        Scene snapshot {};
+        auto hash = sequence ^ angle ^ magic;
+        for (unsigned i = 0; i < snapshot.size(); ++i) {
+            snapshot[i] = read(16 + i);
+            hash = (hash ^ snapshot[i]) * 16777619U;
+        }
+        const auto draw = meshSink.load(std::memory_order_acquire);
+        if (hash == read(6) && read(4) == sequence && validScene(snapshot) && draw)
+            result = draw(sequence, angle, snapshot) ? 1U : 3U;
+    }
     __atomic_store_n(words + 9, result, __ATOMIC_RELAXED);
     __atomic_store_n(words + 8, sequence, __ATOMIC_RELEASE);
     return true;

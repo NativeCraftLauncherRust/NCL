@@ -24,9 +24,12 @@ status.pack(pady=15)
 
 
 def run(licensed):
-    if licensed is None:
+    if licensed in ("angle", "mesh"):
         try:
-            result = subprocess.run([str(base / "ncl-probe")], timeout=25, capture_output=True, text=True)
+            cmd = [str(base / "ncl-probe")]
+            if licensed == "mesh":
+                cmd.append("--mesh")
+            result = subprocess.run(cmd, timeout=25, capture_output=True, text=True)
             message = (result.stdout if result.returncode == 0 else result.stderr).strip()
             events.put(("probe", message[:200] or "Bridge test failed"))
         except (OSError, subprocess.TimeoutExpired) as error:
@@ -48,7 +51,7 @@ def run(licensed):
 def begin(licensed):
     for button in buttons:
         button.configure(state="disabled")
-    status.configure(text="Linux → Metal: sending 120 frames..." if licensed is None else "Connecting...")
+    status.configure(text="Linux → Metal: sending 120 frames..." if isinstance(licensed, str) else "Connecting...")
     threading.Thread(target=run, args=(licensed,), daemon=True).start()
 
 
@@ -73,7 +76,8 @@ def update():
 
 
 buttons = []
-for title, licensed in [("Microsoft sign-in", True), ("Play demo", False), ("Metal bridge test", None)]:
+for title, licensed in [("Microsoft sign-in", True), ("Play demo", False), ("Metal bridge test", "angle"),
+                        ("Texture + depth test", "mesh")]:
     button = tk.Button(panel, text=title, width=24, font=("DejaVu Sans", 14),
                        command=lambda mode=licensed: begin(mode))
     button.pack(pady=6)
