@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace ncl::bridge {
 
@@ -37,10 +38,11 @@ using GLFrame = std::array<std::uint32_t, 1008>;
 using GLSink = bool (*)(std::uint32_t, const GLFrame&) noexcept;
 inline std::atomic<GLSink> glSink {nullptr};
 
-inline bool validFrame(const GLFrame& frame) noexcept
+inline bool validFrame(std::span<const std::uint32_t> frame, bool large = false) noexcept
 {
+    if (frame.size() < 4) return false;
     const auto end = frame[0];
-    if (end < 4 || end > frame.size() || frame[2] > 28 || frame[3] != 0)
+    if (end < 4 || end > frame.size() || frame[2] > (large ? 1024U : 28U) || frame[3] != 0)
         return false;
     unsigned pos = 4;
     for (unsigned i = 0; i < frame[2]; ++i) {
@@ -48,8 +50,8 @@ inline bool validFrame(const GLFrame& frame) noexcept
             return false;
         const auto count = frame[pos], flags = frame[pos + 1];
         const auto width = frame[pos + 2], height = frame[pos + 3];
-        if (!count || count > 96 || count % 3 || flags > 127 ||
-            !width || width > 16 || !height || height > 16)
+        if (!count || count > (large ? 6144U : 96U) || count % 3 || flags > 127 ||
+            !width || width > (large ? 2048U : 16U) || !height || height > (large ? 2048U : 16U))
             return false;
         pos += 4;
         if (count * 10 + width * height > end - pos)

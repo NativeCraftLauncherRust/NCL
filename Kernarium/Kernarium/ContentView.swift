@@ -106,6 +106,8 @@ struct ContentView: View {
         }
         .ignoresSafeArea(.keyboard)
         .overlay(alignment: .topLeading) {
+            NCLGameSurface()
+                .allowsHitTesting(false)
             NCLGuestTriangle()
                 .allowsHitTesting(false)
         }

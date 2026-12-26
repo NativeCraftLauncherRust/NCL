@@ -102,7 +102,7 @@ final class NCLMetalEngine {
                 depthEnabled: Bool = true) throws -> MTLCommandBuffer {
         guard target.pixelFormat == Self.format, target.sampleCount == 1,
               let command = queue.makeCommandBuffer() else { throw Failure.unavailable("Invalid Metal target") }
-        if let scene, scene.count == 4032 {
+        if let scene, scene.count != 448 {
             if gl == nil { gl = try NCLGLRenderer(device: device) }
             guard let gl else { throw Failure.unavailable("GL pipeline") }
             try gl.encode(scene, target: target, command: command)
@@ -186,6 +186,13 @@ final class NCLMetalEngine {
             staging.contents().load(fromByteOffset: y * stride + x * 4, as: SIMD4<UInt8>.self)
         }
         let bg = sample(3, 3), center = sample(64, 64)
+        if let scene, scene.count > 4032 {
+            guard sample(64,16) == SIMD4<UInt8>(255,0,0,255),
+                  sample(64,112) == SIMD4<UInt8>(0,0,255,255) else {
+                throw Failure.unavailable("Incorrect framebuffer orientation or color")
+            }
+            return
+        }
         if scene?.count == 4032 {
             // Expected RGBA from the same OpenGL calls in native-metal/GLCheck.c.
             let samples: [(Int, Int, SIMD4<UInt8>)] = [

@@ -65,6 +65,15 @@ int main(int argc, char** argv) {
     assert(!nclGLSubmit(page, 2) && glGetError() == GL_OUT_OF_MEMORY);
     for (unsigned i = 1; i <= 120; i++)
         assert(nclGLDemo(page, i, i * 3.f));
+    static uint32_t stream[1024*1024], texture[256*256];
+    assert(nclGLBeginStream(stream,sizeof stream));
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_TEXTURE_2D);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,256,256,0,GL_RGBA,GL_UNSIGNED_BYTE,texture);
+    glBegin(GL_TRIANGLES);
+    glVertex2f(0,0);glVertex2f(0,1);glVertex2f(1,0);glEnd();
+    assert(nclGLEndStream(3)>256*256*4 && stream[2]==4);
+    puts("PASS: 256x256 GL texture in streaming context");
     puts("PASS: GL commands, bounds, error state, page capacity and 120 frames");
 }
 #endif

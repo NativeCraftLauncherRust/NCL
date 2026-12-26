@@ -38,11 +38,17 @@ struct TriangleCheck {
             fatalError("Out-of-range index accepted")
         } catch NCLMetalEngine.Failure.unavailable("Invalid index") {}
         print("PASS: invalid index rejected")
-        if CommandLine.arguments.count == 3 {
+        if CommandLine.arguments.count >= 3 {
             let gl = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
             precondition(gl.count == 4032)
             try engine.checkPixels(scene: gl)
             print("PASS: OpenGL to Metal, seven RGBA samples")
+        }
+        if CommandLine.arguments.count >= 4 {
+            let full = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[3]))
+            precondition(full.count == 272 + 854 * 480 * 4)
+            try engine.checkPixels(scene: full)
+            print("PASS: 854x480 Metal presentation, top blue / bottom red")
         }
         print("PASS: five BGRA samples on \(device.name)")
     }

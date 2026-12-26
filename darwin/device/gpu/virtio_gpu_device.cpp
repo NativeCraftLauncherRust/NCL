@@ -4,6 +4,7 @@
 
 #include "edid_colour.hpp"
 #include "ncl_bridge.hpp"
+#include "ncl_stream.hpp"
 #include "edid_timing.hpp"
 #include "platform/frame_figures.hpp"
 #include "platform/graphics_wait_figures.hpp"
@@ -3323,6 +3324,17 @@ std::vector<std::uint8_t> VirtioGpuDevice::processInternal(
         // A dedicated guest-page buffer can carry one NCL control message.
         // All other transfers retain the normal renderer and fence handling.
         const auto& candidate = resource->second;
+        if (command == protocol::GpuCommand::transferToHost3d &&
+            (header->flags & protocol::gpuFlagFence) != 0 && replayPayload_ == nullptr &&
+            candidate.guestPages && candidate.target == pipeBufferTarget && candidate.height == 1 &&
+            candidate.width > ncl::bridge::pageBytes && candidate.width <= ncl::bridge::maxStream &&
+            transfer->offset == 0 && transfer->level == 0 && box.x == 0 && box.y == 0 &&
+            box.z == 0 && box.height == 1 && box.depth == 1 && box.width <= candidate.width &&
+            ncl::bridge::consumeStream(candidate.vectors, box.width)) {
+            if (!completeFence(*header, fenceCookie, deferredFence))
+                return response(*header, protocol::GpuResponse::errorUnspecified);
+            return success;
+        }
         if (command == protocol::GpuCommand::transferToHost3d &&
             (header->flags & protocol::gpuFlagFence) != 0 && replayPayload_ == nullptr &&
             candidate.guestPages && candidate.target == pipeBufferTarget &&

@@ -62,6 +62,7 @@ def update():
             if isinstance(item, dict):
                 env = dict(os.environ, **item)
                 env["NCL_GAME"] = str(Path(env["NCL_GAME"]) / item.get("NCL_ID", "demo"))
+                env["NCL_METAL"] = "1" if use_metal.get() else "0"
                 cmd = str(base / "launch.sh")
                 window.destroy()
                 os.execve(cmd, [cmd], env)
@@ -75,6 +76,9 @@ def update():
         window.after(100, update)
 
 
+use_metal = tk.BooleanVar(value=False)
+tk.Checkbutton(panel, text="Metal presentation (experimental)", variable=use_metal,
+               fg="white", bg="#101d25", selectcolor="#183947", font=("DejaVu Sans", 12)).pack()
 buttons = []
 for title, licensed in [("Microsoft sign-in", True), ("Play demo", False), ("Metal bridge test", "angle"),
                         ("Texture + depth test", "mesh"), ("OpenGL → Metal", "gl")]:

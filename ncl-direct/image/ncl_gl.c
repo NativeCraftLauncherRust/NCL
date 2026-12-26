@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "ncl_platform.h"
 #include <math.h>
+#include <stdlib.h>
+#include "ncl_stream.h"
 #include <string.h>
 
 enum { WORDS = 1008, MAX_VERT = 96, SLOTS = 16, STACK = 32, BUFFER = 16384 };
@@ -16,7 +18,7 @@ typedef struct {
     unsigned char bytes[BUFFER];
 } Buffer;
 typedef struct {
-    unsigned w, h, pixels[256];
+    unsigned w, h, *pixels;
 } Texture;
 typedef struct {
     GLuint id;
@@ -26,7 +28,8 @@ typedef struct {
     int enabled;
 } Attribute;
 typedef struct {
-    uint32_t packet[WORDS];
+    uint32_t small[WORDS], *packet;
+    size_t capacity;
     Matrix matrices[2][STACK];
     unsigned top[2], mode, error, flags, primitive, count, clear;
     int ready, recording, inBegin, blendConfigured;
@@ -40,7 +43,11 @@ static _Thread_local Context c;
 static const Matrix identity = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
 
 void nclGLReset(void) {
+    for (unsigned i = 0; i < SLOTS; ++i)
+        free(c.textures[i].pixels);
     memset(&c, 0, sizeof c);
+    c.packet = c.small;
+    c.capacity = WORDS;
     c.matrices[0][0] = c.matrices[1][0] = identity;
     for (int i = 0; i < 4; ++i)
         c.current.color[i] = 1;
@@ -81,7 +88,7 @@ void glClear(GLbitfield mask) {
         fail(GL_INVALID_VALUE);
         return;
     }
-    memset(c.packet, 0, sizeof c.packet);
+    memset(c.packet, 0, c.capacity == WORDS ? sizeof c.small : 16);
     c.packet[0] = 4;
     c.packet[1] = c.clear;
     c.recording = 1;
@@ -359,7 +366,9 @@ void glDeleteTextures(GLsizei n, const GLuint* ids) {
             continue;
         if (c.texture == id)
             c.texture = 0;
-        c.textures[id].w = c.usedTexture[id] = 0;
+        free(c.textures[id].pixels);
+        c.textures[id] = (Texture){0};
+        c.usedTexture[id] = 0;
     }
 }
 void glTexParameteri(GLenum target, GLenum key, GLint value) {
@@ -380,11 +389,19 @@ void glTexImage2D(GLenum t, GLint level, GLint internal, GLsizei w, GLsizei h, G
         fail(GL_INVALID_ENUM);
         return;
     }
-    if (level || border || w <= 0 || w > 16 || h <= 0 || h > 16) {
+    int limit = c.capacity > WORDS ? 2048 : 16;
+    if (level || border || w <= 0 || w > limit || h <= 0 || h > limit) {
         fail(GL_INVALID_VALUE);
         return;
     }
     Texture* tex = &c.textures[c.texture];
+    unsigned* fresh = malloc((size_t)w * h * 4);
+    if (!fresh) {
+        fail(GL_OUT_OF_MEMORY);
+        return;
+    }
+    free(tex->pixels);
+    tex->pixels = fresh;
     tex->w = w;
     tex->h = h;
     if (data)
@@ -451,7 +468,7 @@ static void draw(GLenum mode) {
         h = tex->h;
     }
     unsigned pos = c.packet[0], end = pos + 4 + n * 10 + w * h;
-    if (end > WORDS) {
+    if (end > c.capacity || c.packet[2] >= (c.capacity == WORDS ? 28u : 1024u)) {
         fail(GL_OUT_OF_MEMORY);
         return;
     }
@@ -647,7 +664,9 @@ int nclGLSubmit(uint32_t* page, uint32_t serial) {
     page[5] = 0;
     page[7] = 3;
     page[8] = page[9] = 0;
-    memcpy(page + 16, c.packet, sizeof c.packet);
+    if (c.capacity != WORDS)
+        return 0;
+    memcpy(page + 16, c.packet, sizeof c.small);
     unsigned hash = serial ^ page[0];
     for (unsigned i = 16; i < 1024; i++)
         hash = (hash ^ page[i]) * 16777619U;
@@ -655,4 +674,21 @@ int nclGLSubmit(uint32_t* page, uint32_t serial) {
     c.recording = 0;
     __atomic_store_n(page + 4, serial, __ATOMIC_RELEASE);
     return 1;
+}
+
+// Caller owns the mapping until EndStream. Reset also releases texture storage.
+int nclGLBeginStream(uint32_t* mapping, size_t bytes) {
+    if (!mapping || bytes <= 4096 || bytes > NCL_STREAM_MAX || bytes % 4)
+        return 0;
+    nclGLReset();
+    c.packet = mapping + 16;
+    c.capacity = bytes / 4 - 16;
+    return 1;
+}
+size_t nclGLEndStream(uint32_t serial) {
+    size_t length = 0;
+    if (outside() && c.capacity > WORDS && c.recording && !c.error)
+        length = ncl_seal(c.packet - 16, serial);
+    nclGLReset();
+    return length;
 }

@@ -62,7 +62,7 @@ final class NCLGLRenderer {
     }
 
     private func texture(_ data: Data, width: Int, height: Int) throws -> MTLTexture {
-        if let cached = textures[data] { return cached }
+        if data.count <= 4104, let cached = textures[data] { return cached }
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
         desc.usage = .shaderRead
@@ -74,17 +74,17 @@ final class NCLGLRenderer {
                            withBytes: raw.baseAddress! + 8, bytesPerRow: width * 4)
         }
         if textures.count >= 32 { textures.removeAll() }
-        textures[data] = result
+        if data.count <= 4104 { textures[data] = result }
         return result
     }
 
     func encode(_ data: Data, target: MTLTexture, command: MTLCommandBuffer) throws {
         let invalid = NCLMetalEngine.Failure.unavailable("Malformed GL frame")
-        guard data.count == 4032 else { throw invalid }
+        guard data.count >= 16, data.count % 4 == 0, data.count <= 16781248 else { throw invalid }
         try data.withUnsafeBytes { raw in
             func word(_ i: Int) -> Int { Int(raw.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)) }
             let end = word(0), clear = word(1), draws = word(2)
-            guard (4...1008).contains(end), draws <= 28, word(3) == 0 else { throw invalid }
+            guard (4...(data.count / 4)).contains(end), draws <= 1024, word(3) == 0 else { throw invalid }
             if depth?.width != target.width || depth?.height != target.height {
                 let desc = MTLTextureDescriptor.texture2DDescriptor(
                     pixelFormat: .depth32Float, width: target.width, height: target.height, mipmapped: false)
@@ -93,7 +93,7 @@ final class NCLGLRenderer {
                 depth = device.makeTexture(descriptor: desc)
             }
             guard let depth, let start = raw.baseAddress,
-                  let buffer = device.makeBuffer(bytes: start, length: end * 4, options: .storageModeShared)
+                  let buffer = device.makeBuffer(length: min(end * 4, 16781248), options: .storageModeShared)
             else { throw NCLMetalEngine.Failure.unavailable("GL frame allocation") }
             let pass = MTLRenderPassDescriptor()
             let color = pass.colorAttachments[0]!
@@ -113,8 +113,8 @@ final class NCLGLRenderer {
                 guard pos + 4 <= end else { throw invalid }
                 let count = word(pos), flags = word(pos+1), w = word(pos+2), h = word(pos+3)
                 pos += 4
-                guard (1...96).contains(count), count % 3 == 0, flags <= 127,
-                      (1...16).contains(w), (1...16).contains(h),
+                guard (1...6144).contains(count), count % 3 == 0, flags <= 127,
+                      (1...2048).contains(w), (1...2048).contains(h),
                       pos + count * 10 + w * h <= end else { throw invalid }
                 let vertices = pos
                 for _ in 0..<(count * 10) {
@@ -122,6 +122,8 @@ final class NCLGLRenderer {
                     guard f.isFinite, abs(f) <= 1e6 else { throw invalid }
                     pos += 1
                 }
+                buffer.contents().advanced(by: vertices * 4).copyMemory(
+                    from: start + vertices * 4, byteCount: count * 40)
                 var key = Data(bytes: start + (vertices - 2) * 4, count: 8)
                 key.append(contentsOf: raw[(pos * 4)..<((pos + w * h) * 4)])
                 let image = try texture(key, width: w, height: h)

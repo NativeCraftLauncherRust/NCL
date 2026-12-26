@@ -9,6 +9,8 @@ extern "C" {
 int nclGLSubmit(uint32_t* page, uint32_t serial);
 int nclGLDemo(uint32_t* page, uint32_t serial, float rotation);
 void nclGLReset(void);
+int nclGLBeginStream(uint32_t *mapping, size_t bytes);
+size_t nclGLEndStream(uint32_t serial);
 #ifdef __cplusplus
 }
 #endif

@@ -26,6 +26,10 @@ jobs:
           "$RUNNER_TEMP/gl" "$RUNNER_TEMP/page.bin"
           clang++ -std=c++20 -Wall -Wextra -Werror native-metal/GLBridgeCheck.cpp -o "$RUNNER_TEMP/glbridge"
           "$RUNNER_TEMP/glbridge" "$RUNNER_TEMP/page.bin" "$RUNNER_TEMP/gl.bin"
+      - name: Test multi-page frames
+        run: |
+          clang++ -std=c++20 -O2 -Wall -Wextra -Werror native-metal/StreamCheck.cpp -o "$RUNNER_TEMP/stream"
+          "$RUNNER_TEMP/stream" "$RUNNER_TEMP/full.bin"
       - name: Compile iOS renderer and test view
         run: |
           set -eu
@@ -41,7 +45,7 @@ jobs:
       - name: Render and sample five pixels when a Metal GPU is available
         run: |
           code=0
-          "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/scene.bin" "$RUNNER_TEMP/gl.bin" || code=$?
+          "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/scene.bin" "$RUNNER_TEMP/gl.bin" "$RUNNER_TEMP/full.bin" || code=$?
           if [ "$code" = 77 ]; then
             echo "::warning::No Metal GPU. Pixel test skipped."
             echo "GPU validation skipped (no Metal device)" >> "$GITHUB_STEP_SUMMARY"

@@ -162,3 +162,40 @@ struct NCLGuestTriangle: View {
         }
     }
 }
+
+// The original guest window remains live for input and fallback. No frame,
+// paused GPU or lost producer: remove the overlay instead of freezing the game.
+struct NCLGameSurface: View {
+    @State private var frame: Data?
+    @State private var serial: UInt32 = 0
+    @State private var disabled = false
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            if let frame, !disabled {
+                NCLTriangleSurface(paused: true, remoteAngle: 0, scene: frame) { reason, failed in
+                    if failed {
+                        print("NCL Metal presentation disabled: \(reason)")
+                        disabled = true
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    Text("Metal · \(serial)").font(.caption2.monospaced())
+                        .foregroundStyle(.white).padding(4).background(.black.opacity(0.6))
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("NCLGameFrameV4"))) { note in
+            guard !disabled, let id = note.userInfo?["serial"] as? NSNumber,
+                  let data = note.userInfo?["scene"] as? Data, data.count > 448 else { return }
+            serial = id.uint32Value
+            frame = data
+        }
+        .task(id: serial) {
+            guard serial != 0 else { return }
+            do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { return }
+            frame = nil
+        }
+    }
+}

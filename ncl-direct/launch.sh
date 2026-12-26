@@ -40,6 +40,9 @@ flags=()
 if [[ ${1:-} == --jit-log ]]; then
     flags=(-XX:+UseCompiler -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -XX:+PrintCompilation)
 fi
+if [[ ${NCL_METAL:-0} == 1 ]]; then
+    flags+=("-javaagent:$here/ncl-agent.jar")
+fi
 account=(--demo --username Player --uuid 00000000000000000000000000000000 --accessToken 0 --userType legacy)
 if [[ ${NCL_MODE:-demo} == licensed ]]; then
     account=(--username "${NCL_NAME:?}" --uuid "${NCL_ID:?}" --accessToken "${NCL_TOKEN:?}" --userType msa)

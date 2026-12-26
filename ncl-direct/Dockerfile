@@ -5,8 +5,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY prepare.sh /build/prepare.sh
 RUN bash /build/prepare.sh
 
+FROM eclipse-temurin:8-jdk-noble AS agent
+COPY --from=dependencies /build/lib /build/lib
+COPY image/FrameAgent.java image/Present.java /build/
+WORKDIR /build
+RUN curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.jar -o asm.jar && \
+    echo "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281  asm.jar" | sha256sum -c - && \
+    javac -cp 'asm.jar:lib/*' -d . FrameAgent.java Present.java && \
+    printf 'Premain-Class: ncl.FrameAgent\nClass-Path: asm.jar\n\n' > manifest && jar cfm ncl-agent.jar manifest ncl
+
 FROM debian:trixie-slim AS bridge
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libdrm-dev libgl-dev
+COPY --from=agent /opt/java/openjdk/include/ /jdk/
+COPY image/ncl_present.c image/ncl_drm.h image/ncl_stream.h /build/
+RUN gcc -std=c11 -O2 -Wall -Wextra -Werror -I/usr/include/libdrm -I/jdk -I/jdk/linux -shared -fPIC /build/ncl_present.c -o /libNCLPresent.so
 COPY image/ncl_wire.h image/ncl_probe.c image/ncl_gl.h image/ncl_gl.c image/ncl_platform.h image/ncl_demo.c /build/
 RUN gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC /build/ncl_gl.c -lm -o /libNCLGL.so
 RUN gcc -std=c11 -O2 -Wall -Wextra -Werror -I/usr/include/libdrm /build/ncl_probe.c /build/ncl_demo.c \
@@ -25,7 +37,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     useradd -m -s /bin/bash -G input,video,render,audio uml && \
     systemctl mask getty@tty1.service getty@tty0.service && \
     truncate -s 0 /etc/machine-id
-COPY --from=bridge /ncl-probe /libNCLGL.so /opt/ncl/
+COPY --from=bridge /ncl-probe /libNCLGL.so /libNCLPresent.so /opt/ncl/
+COPY --from=agent /build/ncl-agent.jar /build/asm.jar /opt/ncl/
 COPY --from=java /opt/java/openjdk /opt/java/openjdk
 COPY --from=dependencies /build/lib /opt/ncl/lib
 COPY launch.sh libraries.txt image/start.sh image/disk.sh image/checksums.json image/launcher.py image/install_game.py image/login.py /opt/ncl/
