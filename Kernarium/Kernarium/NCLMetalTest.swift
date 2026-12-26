@@ -180,6 +180,13 @@ struct NCLGameSurface: View {
                         disabled = true
                     }
                 }
+                .aspectRatio(frame.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> CGFloat in
+                    let width = bytes.loadUnaligned(fromByteOffset: 24, as: UInt32.self)
+                    let height = bytes.loadUnaligned(fromByteOffset: 28, as: UInt32.self)
+                    return CGFloat(max(1, width)) / CGFloat(max(1, height))
+                }, contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black)
                 .overlay(alignment: .topLeading) {
                     Text("Metal · \(serial)").font(.caption2.monospaced())
                         .foregroundStyle(.white).padding(4).background(.black.opacity(0.6))

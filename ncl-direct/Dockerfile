@@ -17,9 +17,9 @@ RUN curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.
 FROM debian:trixie-slim AS bridge
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libdrm-dev libgl-dev
 COPY --from=agent /opt/java/openjdk/include/ /jdk/
-COPY image/ncl_present.c image/ncl_drm.h image/ncl_stream.h /build/
+COPY image/ncl_wire.h image/ncl_present.c image/ncl_drm.h image/ncl_stream.h /build/
 RUN gcc -std=c11 -O2 -Wall -Wextra -Werror -I/usr/include/libdrm -I/jdk -I/jdk/linux -shared -fPIC /build/ncl_present.c -o /libNCLPresent.so
-COPY image/ncl_wire.h image/ncl_probe.c image/ncl_gl.h image/ncl_gl.c image/ncl_platform.h image/ncl_demo.c /build/
+COPY image/ncl_probe.c image/ncl_gl.h image/ncl_gl.c image/ncl_platform.h image/ncl_demo.c /build/
 RUN gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC /build/ncl_gl.c -lm -o /libNCLGL.so
 RUN gcc -std=c11 -O2 -Wall -Wextra -Werror -I/usr/include/libdrm /build/ncl_probe.c /build/ncl_demo.c \
     -L/ -lNCLGL -Wl,-rpath,'$ORIGIN' -o /ncl-probe
