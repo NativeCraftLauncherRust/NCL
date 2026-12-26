@@ -1,3 +1,5 @@
+[第四阶段 OpenGL 接口、构建与真机验收](OpenGL.md)
+
 # NCL · 第三阶段原生 Metal 测试与 Mac 构建交接
 
 使用 [native-metal 分支](https://github.com/NativeCraftLauncherRust/NCL/tree/native-metal)。本阶段用 Linux 测试程序发送真实网格和纹理，尚未接入 Minecraft 绘制调用。普通游戏仍走原有图形路径。
@@ -20,7 +22,7 @@ d=$(mktemp -d)
 clang++ -std=c++20 -Wall -Wextra -Werror native-metal/BridgeCheck.cpp -o "$d/bridge"
 "$d/bridge" "$d/scene.bin"
 xcrun swiftc -parse-as-library Kernarium/Kernarium/NCLMetalEngine.swift \
-  Kernarium/Kernarium/NCLScene.swift native-metal/TriangleCheck.swift -o "$d/metal"
+  Kernarium/Kernarium/NCLScene.swift Kernarium/Kernarium/NCLGLRenderer.swift native-metal/TriangleCheck.swift -o "$d/metal"
 "$d/metal" "$d/scene.bin"
 ```
 
