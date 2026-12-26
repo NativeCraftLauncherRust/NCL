@@ -41,8 +41,11 @@ inline std::atomic<GLSink> glSink {nullptr};
 inline bool validFrame(std::span<const std::uint32_t> frame, bool large = false) noexcept
 {
     if (frame.size() < 4) return false;
+    const bool direct = large && frame[3] != 0;
     const auto end = frame[0];
-    if (end < 4 || end > frame.size() || frame[2] > (large ? 1024U : 28U) || frame[3] != 0)
+    if (end < 4 || end > frame.size() || frame[2] > (large ? 1024U : 28U) ||
+        (frame[3] && (!direct || !(frame[3] & 65535) || (frame[3] & 65535) > 8192 ||
+                      !(frame[3] >> 16) || (frame[3] >> 16) > 8192 || !frame[2])))
         return false;
     unsigned pos = 4;
     for (unsigned i = 0; i < frame[2]; ++i) {
@@ -50,8 +53,9 @@ inline bool validFrame(std::span<const std::uint32_t> frame, bool large = false)
             return false;
         const auto count = frame[pos], flags = frame[pos + 1];
         const auto width = frame[pos + 2], height = frame[pos + 3];
-        if (!count || count > (large ? 6144U : 96U) || count % 3 || flags > 127 ||
-            !width || width > (large ? 2048U : 16U) || !height || height > (large ? 2048U : 16U))
+        if (!count || count > (large ? 6144U : 96U) || count % 3 || flags > (direct ? 255U : 127U) ||
+            !height || (width == 0 ? (!direct || height > i) :
+                (width > (large ? 2048U : 16U) || height > (large ? 2048U : 16U))))
             return false;
         pos += 4;
         if (count * 10 + width * height > end - pos)

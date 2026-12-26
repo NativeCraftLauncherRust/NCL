@@ -23,9 +23,12 @@ final class NCLGLRenderer {
         o.color = float4(v[i+6],v[i+7],v[i+8],v[i+9]);
         return o;
     }
-    fragment float4 glFragment(Out in [[stage_in]], texture2d<float> image [[texture(0)]]) {
+    fragment float4 glFragment(Out in [[stage_in]], texture2d<float> image [[texture(0)]],
+                               constant uint &cutout [[buffer(0)]]) {
         constexpr sampler point(coord::normalized, address::clamp_to_edge, filter::nearest);
-        return image.sample(point, in.uv) * in.color;
+        float4 result = image.sample(point, in.uv) * in.color;
+        if (cutout && result.a <= 0.1) discard_fragment();
+        return result;
     }
     """
 
@@ -52,7 +55,7 @@ final class NCLGLRenderer {
         if let state = states[key] { return state }
         let descriptor = MTLDepthStencilDescriptor()
         let functions: [MTLCompareFunction] = [.never,.less,.equal,.lessEqual,.greater,.notEqual,.greaterEqual,.always]
-        descriptor.depthCompareFunction = flags & 1 == 0 ? .always : functions[(flags >> 4) ^ 1]
+        descriptor.depthCompareFunction = flags & 1 == 0 ? .always : functions[((flags >> 4) & 7) ^ 1]
         descriptor.isDepthWriteEnabled = flags & 3 == 3
         guard let result = device.makeDepthStencilState(descriptor: descriptor) else {
             throw NCLMetalEngine.Failure.unavailable("GL depth state")
@@ -84,7 +87,9 @@ final class NCLGLRenderer {
         try data.withUnsafeBytes { raw in
             func word(_ i: Int) -> Int { Int(raw.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)) }
             let end = word(0), clear = word(1), draws = word(2)
-            guard (4...(data.count / 4)).contains(end), draws <= 1024, word(3) == 0 else { throw invalid }
+            let direct = word(3) != 0
+            var images: [MTLTexture] = []
+            guard (4...(data.count / 4)).contains(end), draws <= 1024 else { throw invalid }
             if depth?.width != target.width || depth?.height != target.height {
                 let desc = MTLTextureDescriptor.texture2DDescriptor(
                     pixelFormat: .depth32Float, width: target.width, height: target.height, mipmapped: false)
@@ -113,8 +118,9 @@ final class NCLGLRenderer {
                 guard pos + 4 <= end else { throw invalid }
                 let count = word(pos), flags = word(pos+1), w = word(pos+2), h = word(pos+3)
                 pos += 4
-                guard (1...6144).contains(count), count % 3 == 0, flags <= 127,
-                      (1...2048).contains(w), (1...2048).contains(h),
+                guard (1...6144).contains(count), count % 3 == 0, flags <= (direct ? 255 : 127),
+                      (w == 0 ? (direct && h > 0 && h <= images.count) :
+                       ((1...2048).contains(w) && (1...2048).contains(h))),
                       pos + count * 10 + w * h <= end else { throw invalid }
                 let vertices = pos
                 for _ in 0..<(count * 10) {
@@ -124,9 +130,19 @@ final class NCLGLRenderer {
                 }
                 buffer.contents().advanced(by: vertices * 4).copyMemory(
                     from: start + vertices * 4, byteCount: count * 40)
-                var key = Data(bytes: start + (vertices - 2) * 4, count: 8)
-                key.append(contentsOf: raw[(pos * 4)..<((pos + w * h) * 4)])
-                let image = try texture(key, width: w, height: h)
+                let image: MTLTexture
+                if w == 0 {
+                    image = images[h-1]
+                } else {
+                    var key = Data(bytes: start + (vertices - 2) * 4, count: 8)
+                    key.append(contentsOf: raw[(pos * 4)..<((pos + w * h) * 4)])
+                    image = try texture(key, width: w, height: h)
+                }
+                images.append(image)
+                var cutout: UInt32 = direct && flags & 8 != 0 ? 1 : 0
+                encoder.setFragmentBytes(&cutout, length: 4, index: 0)
+                encoder.setFrontFacing(.counterClockwise)
+                encoder.setCullMode(flags & 128 != 0 ? .back : .none)
                 pos += w * h
                 encoder.setRenderPipelineState(flags & 4 == 0 ? solid : blended)
                 encoder.setDepthStencilState(try depthState(flags))

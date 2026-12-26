@@ -65,6 +65,12 @@ JNIEXPORT jobject JNICALL Java_ncl_Present_reserve(JNIEnv* env, jclass type, jin
     return (*env)->NewDirectByteBuffer(
         env, (unsigned char*)page + NCL_PIXELS_OFFSET, (jlong)w * h * 4);
 }
+JNIEXPORT jobject JNICALL Java_ncl_Direct_commands(JNIEnv* env, jclass type) {
+    (void)type;
+    if (!allocate(NCL_STREAM_MAX))
+        return NULL;
+    return (*env)->NewDirectByteBuffer(env, page + 16, NCL_STREAM_MAX - 64);
+}
 JNIEXPORT jint JNICALL Java_ncl_Present_publish(JNIEnv* env, jclass type) {
     (void)env;
     (void)type;

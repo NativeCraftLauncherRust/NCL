@@ -45,4 +45,17 @@ int main(int argc, char** argv) {
         std::printf("PASS: %ux%u, %zu bytes, fragmented, corrupt and truncated\n", w, h, size);
     }
     assert(received == 2);
+    std::vector<uint32_t> packet(133);
+    packet[0]=133;
+    packet[2]=2;
+    packet[3]=(480u<<16)|854;
+    packet[4]=packet[69]=6;
+    packet[5]=128;
+    packet[6]=packet[7]=packet[72]=1;
+    assert(validFrame(packet,true) && !validFrame(packet));
+    packet[72]=2;
+    assert(!validFrame(packet,true));
+    packet[72]=0;
+    assert(!validFrame(packet,true));
+    std::puts("PASS: direct texture references and invalid indices");
 }

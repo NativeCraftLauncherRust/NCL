@@ -181,6 +181,8 @@ struct NCLGameSurface: View {
                     }
                 }
                 .aspectRatio(frame.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> CGFloat in
+                    let viewport = bytes.loadUnaligned(fromByteOffset: 12, as: UInt32.self)
+                    if viewport != 0 { return CGFloat(viewport & 65535) / CGFloat(max(1, viewport >> 16)) }
                     let width = bytes.loadUnaligned(fromByteOffset: 24, as: UInt32.self)
                     let height = bytes.loadUnaligned(fromByteOffset: 28, as: UInt32.self)
                     return CGFloat(max(1, width)) / CGFloat(max(1, height))
@@ -195,7 +197,7 @@ struct NCLGameSurface: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("NCLGameFrameV4"))) { note in
             guard !disabled, let id = note.userInfo?["serial"] as? NSNumber,
-                  let data = note.userInfo?["scene"] as? Data, data.count > 448 else { return }
+                  let data = note.userInfo?["scene"] as? Data, data.count >= 152, data.count != 448 else { return }
             serial = id.uint32Value
             frame = data
         }

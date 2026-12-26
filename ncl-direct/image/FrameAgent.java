@@ -17,6 +17,47 @@ public final class FrameAgent implements ClassFileTransformer {
 
     @Override public byte[] transform(ClassLoader loader, String name, Class<?> type,
                                       ProtectionDomain domain, byte[] bytes) {
+        if (Boolean.getBoolean("ncl.direct") &&
+            ("dfp".equals(name) || "dfi".equals(name) || "dzz".equals(name))) {
+            ClassReader input = new ClassReader(bytes);
+            ClassWriter output = new ClassWriter(input, ClassWriter.COMPUTE_MAXS);
+            input.accept(new ClassVisitor(Opcodes.ASM9, output) {
+                @Override public MethodVisitor visitMethod(int access, String method, String desc,
+                                                           String signature, String[] exceptions) {
+                    MethodVisitor mv = super.visitMethod(access, method, desc, signature, exceptions);
+                    return new MethodVisitor(Opcodes.ASM9, mv) {
+                        @Override public void visitCode() {
+                            super.visitCode();
+                            if (name.equals("dzz") && method.equals("a") && desc.equals("(FJLdfm;)V")) {
+                                for (String field : new String[]{"f","c","d"}) {
+                                    mv.visitMethodInsn(Opcodes.INVOKESTATIC,"djz","C","()Ldjz;",false);
+                                    mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL,"djz","f","()Ldeg;",false);
+                                    mv.visitFieldInsn(Opcodes.GETFIELD,"deg",field,"I");
+                                }
+                                mv.visitMethodInsn(Opcodes.INVOKESTATIC,"ncl/Direct","begin","(III)V",false);
+                            }
+                        }
+                        @Override public void visitMethodInsn(int op,String owner,String fn,String sig,boolean itf) {
+                            if (op==Opcodes.INVOKESTATIC && sig.equals("(III)V")) {
+                                if (name.equals("dfp") && owner.equals("com/mojang/blaze3d/systems/RenderSystem")
+                                    && fn.equals("drawArrays")) {
+                                    mv.visitMethodInsn(op,"ncl/Direct","vbo",sig,false);
+                                    return;
+                                }
+                                if (name.equals("dfi") && desc.equals("(Ljava/nio/ByteBuffer;ILdfr;I)V")
+                                    && owner.equals("dem") && fn.equals("f")) {
+                                    mv.visitVarInsn(Opcodes.ALOAD,0);
+                                    mv.visitMethodInsn(op,"ncl/Direct","draw","(IIILjava/nio/ByteBuffer;)V",false);
+                                    return;
+                                }
+                            }
+                            super.visitMethodInsn(op,owner,fn,sig,itf);
+                        }
+                    };
+                }
+            },0);
+            return output.toByteArray();
+        }
         if (!"deg".equals(name)) return null;
         ClassReader reader = new ClassReader(bytes);
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);

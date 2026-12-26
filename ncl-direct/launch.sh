@@ -40,7 +40,9 @@ flags=()
 if [[ ${1:-} == --jit-log ]]; then
     flags=(-XX:+UseCompiler -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -XX:+PrintCompilation)
 fi
-if [[ ${NCL_METAL:-0} == 1 ]]; then
+if [[ ${NCL_METAL:-0} == 2 ]]; then
+    flags+=("-Dncl.direct=true" "-javaagent:$here/ncl-agent.jar")
+elif [[ ${NCL_METAL:-0} == 1 ]]; then
     flags+=("-javaagent:$here/ncl-agent.jar")
 fi
 account=(--demo --username Player --uuid 00000000000000000000000000000000 --accessToken 0 --userType legacy)

@@ -6,21 +6,26 @@ import org.lwjgl.opengl.*;
 
 public final class Present {
     private static native ByteBuffer reserve(int width, int height);
-    private static native int publish();
+    static native int publish();
+    static void load() {
+        if (!loaded) {
+            System.load("/opt/ncl/libNCLPresent.so");
+            loaded = true;
+        }
+    }
     private static boolean loaded, disabled, announced;
     private static long next;
 
     public static void capture(Object source, Object main, int framebuffer, int w, int h) {
         if (source != main || disabled || framebuffer <= 0 || w <= 0 || h <= 0 ||
-            w > 2048 || h > 2048) return;
+            w > 8192 || h > 8192) return;
+        if (Direct.finish(framebuffer)) return;
+        if (w > 2048 || h > 2048) return;
         long now = System.nanoTime();
         if (next != 0 && now - next < 0) return;
         next = now + 33_333_333L;
         try {
-            if (!loaded) {
-                System.load("/opt/ncl/libNCLPresent.so");
-                loaded = true;
-            }
+            load();
             ByteBuffer frame = reserve(w, h);
             if (frame == null) throw new IllegalStateException("no guest mapping");
             read(framebuffer, w, h, frame);

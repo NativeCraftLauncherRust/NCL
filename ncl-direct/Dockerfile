@@ -7,11 +7,11 @@ RUN bash /build/prepare.sh
 
 FROM eclipse-temurin:8-jdk-noble AS agent
 COPY --from=dependencies /build/lib /build/lib
-COPY image/FrameAgent.java image/Present.java /build/
+COPY image/FrameAgent.java image/Present.java image/Direct.java /build/
 WORKDIR /build
 RUN curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.jar -o asm.jar && \
     echo "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281  asm.jar" | sha256sum -c - && \
-    javac -cp 'asm.jar:lib/*' -d . FrameAgent.java Present.java && \
+    javac -cp 'asm.jar:lib/*' -d . FrameAgent.java Present.java Direct.java && \
     printf 'Premain-Class: ncl.FrameAgent\nClass-Path: asm.jar\n\n' > manifest && jar cfm ncl-agent.jar manifest ncl
 
 FROM debian:trixie-slim AS bridge
