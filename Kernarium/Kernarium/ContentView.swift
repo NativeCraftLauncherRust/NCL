@@ -50,7 +50,9 @@ struct ContentView: View {
                 .allowsHitTesting(guestViewMode == .serialConsole)
                 .accessibilityHidden(guestViewMode != .serialConsole)
 
-                if let refusal = launcher.memoryRefusal {
+                if let error = launcher.diskError {
+                    Text(error).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                } else if let refusal = launcher.memoryRefusal {
                     MemoryRefusalNotice(
                         reason: refusal,
                         sizesOffered: EmulatorConfiguration
@@ -731,6 +733,34 @@ enum GuestSpecialKey: RawRepresentable, CaseIterable, Identifiable {
     }
 }
 
+enum NCLGameDisk {
+    static let size: UInt64 = 4 * 1024 * 1024 * 1024
+
+    // The guest formats only a disk carrying this one-time marker.
+    static func prepare() throws -> URL {
+        let files = FileManager.default
+        let library = try files.url(for: .libraryDirectory, in: .userDomainMask,
+                                    appropriateFor: nil, create: true)
+        let directory = library.appendingPathComponent("NCL1165", isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        let disk = directory.appendingPathComponent("game.img")
+        if !files.fileExists(atPath: disk.path) {
+            let temp = directory.appendingPathComponent(UUID().uuidString)
+            defer { try? files.removeItem(at: temp) }
+            try Data("NCL1165-EMPTY-v1".utf8).write(to: temp, options: .withoutOverwriting)
+            let handle = try FileHandle(forWritingTo: temp)
+            try handle.truncate(atOffset: size)
+            try handle.close()
+            try files.moveItem(at: temp, to: disk)
+        }
+        let values = try disk.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true, values.fileSize == Int(size) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return directory
+    }
+}
+
 enum OverlayDisk {
     static let filename = "kernarium-overlay.ext4"
 
@@ -936,6 +966,7 @@ final class EmulatorLauncher: ObservableObject, SpaceRun {
     /// Set while the device has too little free space for the guest to start.
     /// Nothing started: the guest starts once there is room and the person
     /// asks again.
+    @Published private(set) var diskError: String?
     @Published private(set) var startShortage: StartSpace?
     /// Set when the memory this launch states is a size the runtime refuses
     /// (`MemoryRefusal`): nothing started, and a relaunch is what starts it.
@@ -1227,11 +1258,18 @@ final class EmulatorLauncher: ObservableObject, SpaceRun {
             }
         }
         do {
+            let directory: URL
+            if rootfs == RootfsImage.bundledRuntime {
+                directory = try NCLGameDisk.prepare()
+            } else {
+                directory = FileManager.default.temporaryDirectory
+            }
             let overlay = try OverlayDisk.recreate(
-                sizeGiB: configuration.overlaySizeGiB
+                sizeGiB: configuration.overlaySizeGiB, in: directory
             )
             return PreparedBoot(rootfs: rootfs, overlay: overlay)
         } catch {
+            diskError = "NCL disk: " + error.localizedDescription
             print(
                 "Kernarium: cannot create " + "\(configuration.overlaySizeGiB) GiB overlay disk: \(error)"
             )

@@ -3,7 +3,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mc=${MC_HOME:-$HOME/.minecraft}
-game="$HOME/.ncl/1165-demo"
+game="${NCL_GAME:-$HOME/.ncl/1165-demo}"
 java=${JAVA8_HOME:+$JAVA8_HOME/bin/}java
 missing=0
 need() { if [[ ! -s "$1" ]]; then echo "Missing: $1" >&2; missing=1; fi; }
@@ -40,8 +40,12 @@ flags=()
 if [[ ${1:-} == --jit-log ]]; then
     flags=(-XX:+UseCompiler -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -XX:+PrintCompilation)
 fi
+account=(--demo --username Player --uuid 00000000000000000000000000000000 --accessToken 0 --userType legacy)
+if [[ ${NCL_MODE:-demo} == licensed ]]; then
+    account=(--username "${NCL_NAME:?}" --uuid "${NCL_ID:?}" --accessToken "${NCL_TOKEN:?}" --userType msa)
+    unset NCL_TOKEN
+fi
 exec "$java" -Xms128m "-Xmx${NCL_HEAP:-1024m}" "${flags[@]}" -cp "$cp" \
-    net.minecraft.client.main.Main --demo --version 1.16.5 --versionType release \
-    --username Player --uuid 00000000000000000000000000000000 --accessToken 0 \
-    --userType legacy --gameDir "$game" --assetsDir "$mc/assets" --assetIndex 1.16 \
+    net.minecraft.client.main.Main "${account[@]}" --version 1.16.5 --versionType release \
+    --gameDir "$game" --assetsDir "$mc/assets" --assetIndex 1.16 \
     --width 854 --height 480

@@ -429,7 +429,11 @@ enum RootfsImage {
     /// The NCL ARM64 image (ncl-direct/build.sh),
     /// which carries its own session setup. It applies only while the
     /// settings store no name: a stored name, `rootfs.erofs` included, is kept.
-    static let defaultFilename = "ncl-1165.erofs"
+    static let defaultFilename = "ncl-runtime.erofs"
+
+    static var bundledRuntime: URL? {
+        Bundle.main.url(forResource: "ncl-runtime", withExtension: "erofs")
+    }
     static let environmentKey = "KERNARIUM_ROOTFS"
 
     nonisolated static var documentsDirectory: URL {
@@ -471,6 +475,9 @@ enum RootfsImage {
         fileManager: FileManager = .default
     ) -> GuestSelection? {
         guard let validated = validatedFilename(filename) else { return nil }
+        if validated == defaultFilename, directory == documentsDirectory, let runtime = bundledRuntime {
+            return .image(runtime, flavor: .linux)
+        }
         let url = directory.appendingPathComponent(validated)
         if (validated as NSString).pathExtension.lowercased() == GuestBundle.pathExtension {
             return GuestBundle.load(at: url, fileManager: fileManager)
@@ -515,7 +522,8 @@ enum RootfsImage {
         let bundles = GuestBundle.availableNames(
             in: directory, fileManager: fileManager
         )
-        return (images + bundles).sorted {
+        let builtIn = directory == documentsDirectory && bundledRuntime != nil ? [defaultFilename] : []
+        return Set(images + bundles + builtIn).sorted {
             $0.localizedStandardCompare($1) == .orderedAscending
         }
     }

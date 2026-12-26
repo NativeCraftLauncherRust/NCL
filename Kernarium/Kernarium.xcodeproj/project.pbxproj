@@ -197,6 +197,7 @@
 				8AF5E8CB302C966200B19616 /* Sources */,
 				8AF5E8CC302C966200B19616 /* Frameworks */,
 				8AF5E8CD302C966200B19616 /* Resources */,
+				A10000000000000000000049 /* Embed NCL runtime */,
 				A10000000000000000000020 /* Embed Frameworks */,
 				A10000000000000000000040 /* Embed KosmicKrisp (device only) */,
 				A10000000000000000000042 /* Embed Lavapipe (Simulator only) */,
@@ -378,6 +379,21 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		A10000000000000000000049 /* Embed NCL runtime */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/../ncl-direct/out/ncl-runtime.erofs",
+				"$(SRCROOT)/../ncl-direct/out/ncl-runtime.erofs.sha256",
+				"$(SRCROOT)/../ncl-direct/embed.sh",
+			);
+			name = "Embed NCL runtime";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ncl-runtime.erofs",);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n/bin/bash \"$SCRIPT_INPUT_FILE_2\" \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
 		A10000000000000000000040 /* Embed KosmicKrisp (device only) */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;

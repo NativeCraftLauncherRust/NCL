@@ -17,6 +17,7 @@ StandardError=journal+console
 TTYReset=yes
 TTYVHangup=yes
 TTYVTDisallocate=yes
+ExecStartPre=+/opt/ncl/disk.sh
 ExecStart=/opt/ncl/start.sh
 
 [Install]

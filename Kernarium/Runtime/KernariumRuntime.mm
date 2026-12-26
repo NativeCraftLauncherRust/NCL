@@ -2268,6 +2268,11 @@ private:
             arguments.emplace_back(fbconFontArgument(request_.dotsPerInch));
             arguments.emplace_back(boot->console->kernelArgument());
             arguments.emplace_back("ubd1=" + request_.overlayPath);
+            if (request_.overlayPath.ends_with("/NCL1165/kernarium-overlay.ext4") &&
+                request_.rootfsPath.ends_with("/ncl-runtime.erofs")) {
+                const auto parent = request_.overlayPath.substr(0, request_.overlayPath.rfind('/'));
+                arguments.emplace_back("ubd2=" + parent + "/game.img");
+            }
         }
 #endif
         boot->descriptors.append_virtio(arguments,

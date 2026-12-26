@@ -126,8 +126,8 @@ is in [`../darwin/device/audio/README.md`](../darwin/device/audio/README.md#back
 
 ## Guest storage
 
-A Linux guest boots an image from Documents, defaulting to the NCL
-game image `ncl-1165.erofs`
+A Linux guest boots an image from Documents or the bundled NCL
+runtime image `ncl-runtime.erofs`
 ([`ncl-direct`](../ncl-direct/README.md)) while keeping any
 previously selected image. An Android guest is a `.kern` bundle in Documents
 ([Android README](../android/lineage-24/README.md#apple-consumers-and-guest-bundles))
