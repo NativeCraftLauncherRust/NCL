@@ -2858,7 +2858,7 @@ int runtimeRun(
         request.dotsPerInch = dotsPerInch;
         request.guestMemoryMiB = guestMemoryMiB;
         request.guestProcessorCount = guestProcessorCount;
-#if !KERNARIUM_RUNTIME_ANDROID_GUEST && !DARWIN_UML_X86_64_USERSPACE_ONLY
+#if !DARWIN_UML_X86_64_USERSPACE_ONLY
         // MC 1.16.5 experiment: never inherit a host engine or reserve a JIT cache.
         constexpr bool forceGadgets = true;
 #else
@@ -2866,7 +2866,11 @@ int runtimeRun(
 #endif
         if (forceGadgets) {
             request.statedEngine = KERNARIUM_RUNTIME_ENGINE_GADGETS;
+#if KERNARIUM_RUNTIME_ANDROID_GUEST
+            std::fprintf(stderr, "MC1165 Android host engine=gadgets jit_budget=0\n");
+#else
             std::fprintf(stderr, "MC1165 host engine=gadgets jit_budget=0\n");
+#endif
         } else if (boot->struct_size >=
             bootSizeBeforeJit + sizeof(boot->use_jit)) {
             request.statedEngine = boot->use_jit;
