@@ -741,6 +741,11 @@ enum NCLGameDisk {
         let files = FileManager.default
         let library = try files.url(for: .libraryDirectory, in: .userDomainMask,
                                     appropriateFor: nil, create: true)
+        return try prepare(in: library)
+    }
+
+    static func prepare(in library: URL) throws -> URL {
+        let files = FileManager.default
         let directory = library.appendingPathComponent("NCL1165", isDirectory: true)
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
         let disk = directory.appendingPathComponent("game.img")

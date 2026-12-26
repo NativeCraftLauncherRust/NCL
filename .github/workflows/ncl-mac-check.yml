@@ -1,0 +1,65 @@
+name: NCL Mac integration checks
+on:
+  push:
+    branches: [linux-direct-1165]
+    paths:
+      - '.github/workflows/ncl-mac-check.yml'
+      - 'Kernarium/Kernarium/**'
+      - 'Kernarium/Kernarium.xcodeproj/project.pbxproj'
+      - 'ncl-direct/embed.sh'
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Xcode configuration and Swift syntax
+        run: |
+          plutil -lint Kernarium/Kernarium.xcodeproj/project.pbxproj
+          xcrun swiftc -frontend -parse Kernarium/Kernarium/ContentView.swift Kernarium/Kernarium/EmulatorConfiguration.swift
+          /bin/bash -n ncl-direct/build.sh
+          /bin/bash -n ncl-direct/embed.sh
+      - name: Test the Swift disk code in a private temp directory
+        run: |
+          set -eu
+          tmp=$(mktemp -d)
+          echo 'import Foundation' > "$tmp/main.swift"
+          sed -n '/^enum NCLGameDisk {/,/^}/p' Kernarium/Kernarium/ContentView.swift >> "$tmp/main.swift"
+          cat >> "$tmp/main.swift" <<'SWIFT'
+          let sandbox = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+          let folder = try NCLGameDisk.prepare(in: sandbox)
+          let image = folder.appendingPathComponent("game.img")
+          let reader = try FileHandle(forReadingFrom: image)
+          let marker = try reader.read(upToCount: 16)
+          precondition(marker == Data("NCL1165-EMPTY-v1".utf8))
+          try reader.close()
+          let writer = try FileHandle(forWritingTo: image)
+          try writer.write(contentsOf: Data("TEST".utf8))
+          try writer.close()
+          _ = try NCLGameDisk.prepare(in: sandbox)
+          let check = try FileHandle(forReadingFrom: image)
+          let bytes = try check.read(upToCount: 4)
+          precondition(bytes == Data("TEST".utf8))
+          try check.close()
+          try Data("short".utf8).write(to: image)
+          do {
+              _ = try NCLGameDisk.prepare(in: sandbox)
+              fatalError("Accepted a truncated disk")
+          } catch CocoaError.fileReadCorruptFile {}
+          SWIFT
+          xcrun swift "$tmp/main.swift" "$tmp"
+      - name: Exercise the app resource copy with macOS Bash
+        run: |
+          set -eu
+          dest="$RUNNER_TEMP/Build Folder/Kernarium.app/ncl-runtime.erofs"
+          src="$RUNNER_TEMP/ncl-runtime.erofs"
+          printf 'synthetic fixture' > "$src"
+          shasum -a 256 "$src" > "$src.sha256"
+          /bin/bash ncl-direct/embed.sh "$src" "$dest"
+          cmp "$src" "$dest"
+          printf 'broken' >> "$src"
+          if /bin/bash ncl-direct/embed.sh "$src" "$dest"; then exit 1; fi
